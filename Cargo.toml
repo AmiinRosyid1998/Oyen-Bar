@@ -15,6 +15,7 @@ smooth-core = { path = "crates/core" }
 smooth-motion = { path = "crates/motion" }
 smooth-compose = { path = "crates/compose" }
 smooth-platform = { path = "crates/platform" }
+smooth-pet = { path = "crates/pet" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.9"
@@ -66,3 +67,7 @@ codegen-units = 16
 opt-level = 1
 strip = false
 incremental = true
+
+# Drawing the cat is the one thing here that runs many times a second.
+[profile.release.package.smooth-pet]
+opt-level = 3

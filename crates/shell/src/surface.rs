@@ -796,7 +796,10 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
-        glass.style(style, &cx.st.pal)?;
+        glass.style(style, &views::palette(cx.st, what))?;
+        if *what == What::Note {
+            glass.flat()?;
+        }
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
@@ -805,6 +808,10 @@ impl Surface {
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
+    }
+    /// Move the glass alone. What is on it stays where it is and is only uncovered.
+    pub fn stretch(&self, cx: &Cx, r: Rect, spring: Option<Spring>) -> Result<()> {
+        self.glass.move_to(self.shape(cx, r), spring)
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
@@ -857,7 +864,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.pal)?;
+        self.glass.style(style, &views::palette(cx.st, &self.what))?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

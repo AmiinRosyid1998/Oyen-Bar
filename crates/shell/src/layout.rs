@@ -103,6 +103,10 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// A notification: at the top, in the middle.
+pub fn top(ctx: Ctx, s: (f32, f32)) -> Rect {
+    rect(((ctx.w - s.0) / 2.0).round(), MARGIN + 2.0, s.0, s.1)
+}
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
@@ -185,6 +189,21 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn a_notification_comes_from_the_top_when_the_bar_is_below() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let quiet = islands(&st, &sh, &mut ctx, None);
+        let note = smooth_platform::notify::Note { id: 7, app: "Chat".into(), aumid: String::new(), title: "Hello".into(), body: "There".into(), at: 0, face: None, link: None };
+        st.toast = Some(crate::state::Toast { note, until: std::time::Instant::now() + std::time::Duration::from_secs(60), to: crate::state::To::Sender });
+        assert!(st.top_note());
+        assert_eq!(islands(&st, &sh, &mut ctx, None), quiet, "the bar stays as it is");
+        let r = top(ctx, bar::note_size(&st, &sh));
+        assert!(r.y >= MARGIN && r.bottom() < 100.0 && (r.cx() - ctx.w / 2.0).abs() <= 1.0, "{r:?}");
+        // At the top the pill is there already, and speaks itself.
+        st.cfg.bar.edge = Edge::Top;
+        assert!(!st.top_note() && st.pill() == crate::state::Pill::Toast);
     }
     #[test]
     fn start_and_search_share_an_anchor() {

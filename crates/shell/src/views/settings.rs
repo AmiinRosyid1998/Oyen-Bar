@@ -27,6 +27,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
+        Page::Pet => (g::HEART, "Smooth Pet"),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
@@ -123,6 +124,13 @@ impl List<'_, '_, '_> {
         if let Some(r) = self.card(title, sub, 44.0) {
             self.ui.toggle(r, ROW_PAD, ROW_RADIUS, on, title, act);
         }
+    }
+    /// A slider from 0 to 1, with what it stands for written next to it.
+    fn dial(&mut self, title: &str, sub: &str, v: f32, says: &str, d: PetDial) {
+        let Some(q) = self.row(title, sub, 262.0) else { return };
+        self.ui.slider(rect(q.right() - 252.0, q.cy() - 14.0, 180.0, 28.0), v, None, title, Slide::Pet(d));
+        let c = self.ui.c.dim;
+        self.ui.right(says, rect(q.right() - 66.0, q.y, 66.0, q.h), 12.5, 400, c);
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         self.choose(title, sub, &items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
@@ -428,6 +436,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Notifications"));
             l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
         }
+        Page::Pet => pet(l),
         Page::Feeds => {
             l.section(tr("Weather"));
             match &cfg.weather.town {
@@ -484,6 +493,60 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
+}
+
+fn pet(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    let p = &cfg.pet;
+    let share = |v: f32| smooth_core::i18n::percent((v * 100.0).round() as u32);
+    let of = |v: f32, (a, b): (f32, f32)| (v - a) / (b - a);
+    l.section(tr("Oyen, the cat on your bar"));
+    l.toggle(tr("Show the cat"), tr("It walks, plays and sleeps on the islands"), p.enabled, |c| c.pet.enabled ^= true);
+    if !p.enabled {
+        return;
+    }
+    l.toggle(tr("Mochi, the calico with the bow"), tr("A friend for Oyen, a little smaller and calmer"), p.mochi, |c| c.pet.mochi ^= true);
+    if p.mochi {
+        l.toggle(tr("They do things together"), tr("Greet, wash, play, chase and nap side by side"), p.together, |c| c.pet.together ^= true);
+    }
+    l.dial(tr("Cat size"), "", of(p.size, Pet::SIZE), &format!("{} px", p.size as u32), PetDial::Size);
+    l.section(tr("Character"));
+    l.pick(tr("Activity"), "", picks!(p.mood, pet.mood; tr("Calm") => PetMood::Calm, tr("Normal") => PetMood::Normal, tr("Playful") => PetMood::Playful));
+    l.dial(tr("Walking speed"), "", of(p.speed, Pet::SPEED), &format!("{} px/s", p.speed as u32), PetDial::Speed);
+    l.toggle(tr("Jumps between islands"), "", p.jumping, |c| c.pet.jumping ^= true);
+    if p.jumping {
+        l.dial(tr("How often it jumps"), "", p.jumps, &share(p.jumps), PetDial::Jumps);
+    }
+    l.section(tr("With you"));
+    l.toggle(tr("Follows the pointer"), tr("Looks at it, swipes at it and sometimes chases it"), p.cursor, |c| c.pet.cursor ^= true);
+    l.toggle(tr("Answers clicks"), tr("Click to greet, hold or stroke to pet"), p.clicks, |c| c.pet.clicks ^= true);
+    l.toggle(tr("Can be picked up"), tr("Drag it somewhere else and let go"), p.drag, |c| c.pet.drag ^= true);
+    l.toggle(tr("Feels the computer"), tr("Load, memory, battery and the time of day"), p.reactions, |c| c.pet.reactions ^= true);
+    l.toggle(tr("They greet you"), tr("By name, in a small bubble, at most once an hour"), p.greet, |c| c.pet.greet ^= true);
+    l.toggle(tr("Food"), tr("Right-click a cat to feed them"), p.food, |c| c.pet.food ^= true);
+    l.toggle(tr("Ball"), tr("Right-click a cat to throw it, or drag it"), p.ball, |c| c.pet.ball ^= true);
+    l.section(tr("Sound"));
+    l.toggle(tr("Cat sounds"), "", p.sound, |c| c.pet.sound ^= true);
+    if p.sound {
+        l.dial(tr("Volume"), "", p.volume, &share(p.volume), PetDial::Volume);
+        l.dial(tr("Meow"), "", p.meow, &share(p.meow), PetDial::Meow);
+        l.dial(tr("Purr"), "", p.purr, &share(p.purr), PetDial::Purr);
+        l.button(tr("Hear it"), "", tr("Play"), Act::PetSound);
+        l.toggle(tr("Quiet hours"), tr("It still moves, but says nothing"), p.quiet, |c| c.pet.quiet ^= true);
+        if p.quiet {
+            l.pick(tr("From"), "", picks!(p.quiet_from, pet.quiet_from; "20:00" => 20, "21:00" => 21, "22:00" => 22, "23:00" => 23, "0:00" => 0));
+            l.pick(tr("Until"), "", picks!(p.quiet_to, pet.quiet_to; "5:00" => 5, "6:00" => 6, "7:00" => 7, "8:00" => 8, "9:00" => 9));
+        }
+    }
+    l.section(tr("Appearance"));
+    l.pick(
+        tr("Smoothness"),
+        tr("Auto does less when the computer is busy"),
+        picks!(p.performance, pet.performance; tr("Auto") => PetPerformance::Auto, tr("Low") => PetPerformance::Low, tr("Balanced") => PetPerformance::Balanced, tr("High") => PetPerformance::High),
+    );
+    l.toggle(tr("Hide in full screen"), "", p.hide_fullscreen, |c| c.pet.hide_fullscreen ^= true);
+    l.button(tr("Reset cat settings"), "", tr("Reset"), Act::Set(Rc::new(|c| c.pet = Pet::default())));
 }
 
 /// Limits from anywhere, in the format of `usage::own`.

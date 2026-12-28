@@ -206,8 +206,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-pet" => What::Menu(Menu::Pet),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
+        "note" => {
+            st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            What::Note
+        }
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
@@ -221,7 +226,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
-                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
+                    "toast" => {
+                        st.cfg.bar.edge = smooth_core::config::Edge::Top;
+                        st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender })
+                    }
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
@@ -477,7 +485,11 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                if *x == What::Note {
+                    p.fill(r, views::radius(x, r.h), smooth_core::color::Color::BLACK);
+                } else {
+                    glass(p, st, r, views::radius(x, r.h));
+                }
                 view(p, st, ctx, x, r);
             }
         }

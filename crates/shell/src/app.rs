@@ -234,6 +234,13 @@ pub struct App {
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
+    /// The cat, once its model has been read; see `pet`.
+    pub pet: Option<crate::pet::Pet>,
+    pub pet_coming: bool,
+    pub pet_clock: Option<Sender<Duration>>,
+    /// The next picture has been asked for.
+    pub pet_beats: bool,
+    pub pet_heard: usize,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -331,6 +338,11 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
+            pet: None,
+            pet_coming: false,
+            pet_clock: None,
+            pet_beats: false,
+            pet_heard: 0,
         };
         a.tidy();
         if a.st.stash.forget_codes() {
@@ -355,6 +367,7 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        a.pet_changed();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -493,7 +506,9 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let shown = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        // The cat feels how hard the computer works, but does not need to know every second.
+        let stats = shown || bar && self.pet.is_some() && self.st.cfg.pet.reactions;
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
@@ -502,6 +517,8 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if !shown {
+                    5000
                 } else {
                     2000
                 },
@@ -811,6 +828,8 @@ impl App {
                 self.save();
             }
             Ev::Call(Call::Quit) => self.quit(),
+            Ev::Call(Call::Feed) => self.pet_feed(),
+            Ev::Call(Call::Ball) => self.pet_throw(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -918,6 +937,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Pet(m) => self.pet_message(m),
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -1523,7 +1543,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || self.pet_over_video(id) || !full && self.st.top_note() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(full),
             });
             if s.side != side {
@@ -1543,7 +1563,7 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) && !st.top_note() || code)
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {
@@ -2160,6 +2180,10 @@ impl App {
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
+        if was.pet != now.pet {
+            self.pet_changed();
+            self.aside();
+        }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);
         }
@@ -2228,6 +2252,10 @@ impl App {
 
     // For the parts of the program that live in other files.
 
+    /// Is there a screen to be seen?
+    pub fn awake(&self) -> bool {
+        self.visible
+    }
     pub fn link_host(&self) -> isize {
         self.host
     }

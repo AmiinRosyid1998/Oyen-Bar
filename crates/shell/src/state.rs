@@ -42,6 +42,8 @@ pub enum What {
     /// One of them, taken from there by the pointer.
     Carried(isize),
     Menu(Menu),
+    /// A notification at the top of the screen, while the bar is at the bottom.
+    Note,
     Tip(String),
     Settings(Page),
     Welcome(u8),
@@ -65,6 +67,8 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// Of the cats.
+    Pet,
     Power,
     /// The languages to choose from.
     Language,
@@ -83,12 +87,13 @@ pub enum Page {
     Alerts,
     Keys,
     Ai,
+    Pet,
     Feeds,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Pet, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,6 +131,18 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    Pet(PetDial),
+}
+
+/// What can be set about the cat with a slider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PetDial {
+    Size,
+    Speed,
+    Jumps,
+    Volume,
+    Meow,
+    Purr,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +245,10 @@ pub enum Act {
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
+    /// Hear the cat.
+    PetSound,
+    PetFeed,
+    PetBall,
     Update,
     ColorPicker,
     Quit,
@@ -591,9 +612,13 @@ impl State {
             own
         }
     }
+    /// A notification that comes down from the top of the screen instead of speaking through the pill.
+    pub fn top_note(&self) -> bool {
+        self.cfg.bar.edge == smooth_core::config::Edge::Bottom && self.toast.as_ref().is_some_and(|t| t.until > Instant::now())
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
+        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && !self.top_note());
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume

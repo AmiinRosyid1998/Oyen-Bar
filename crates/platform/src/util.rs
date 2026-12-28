@@ -316,6 +316,13 @@ pub fn idle_seconds() -> u32 {
     }
 }
 
+/// Does the user of this account write in this language, whatever Windows itself is in?
+pub fn speaks(code: &str) -> bool {
+    let mut b = [0u16; 85];
+    let n = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut b) };
+    n > 0 && text(&b).split('-').next().is_some_and(|l| l.eq_ignore_ascii_case(code))
+}
+
 pub fn user_name() -> String {
     use windows::Win32::Security::Authentication::Identity::*;
     unsafe {

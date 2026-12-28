@@ -125,6 +125,8 @@ pub enum Slot {
     Menu,
     Sheet,
     Pop,
+    /// The notification at the top.
+    Note,
     Bar(Island),
 }
 
@@ -139,6 +141,10 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
+    /// The cat, in front of the islands and behind what opens.
+    pub pets: ContainerVisual,
+    /// Where it takes clicks.
+    pet_boxes: Vec<(i32, i32, i32, i32)>,
     panels: ContainerVisual,
     touch: Touch,
     style: GlassStyle,
@@ -156,6 +162,8 @@ pub struct Overlay {
     sheet: Option<Surface>,
     menu: Option<Surface>,
     tip: Option<Surface>,
+    /// The notification at the top.
+    note: Option<Surface>,
     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
     cargo: Option<Surface>,
     target: Option<[Frame; 2]>,
@@ -196,7 +204,9 @@ impl Overlay {
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
         root.Children()?.InsertAtTop(&touch.visual)?;
+        let pets = c.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&bars)?;
+        root.Children()?.InsertAtTop(&pets)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
             ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale },
@@ -208,6 +218,8 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             bars,
+            pets,
+            pet_boxes: vec![],
             panels,
             touch,
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
@@ -224,6 +236,7 @@ impl Overlay {
             sheet: None,
             menu: None,
             tip: None,
+            note: None,
             cargo: None,
             target: None,
             leaving: vec![],
@@ -241,11 +254,12 @@ impl Overlay {
         win::visible(input, true);
         Ok(o)
     }
+    /// Just enough to lift the glass off what is behind it.
     fn shadow(st: &State) -> f32 {
         if st.pal.dark {
-            1.0
+            0.42
         } else {
-            0.55
+            0.26
         }
     }
     /// Pixels of the window as units of the interface.
@@ -273,7 +287,7 @@ impl Overlay {
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo, &mut self.note].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
         self.target = None;
@@ -449,11 +463,40 @@ impl Overlay {
                 (None, None) => {}
             }
         }
+        self.notify(st, motion, dirty)?;
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {
             self.pictures(motion);
         }
         self.mask(st);
+        Ok(())
+    }
+
+    /// A notification opens out of a small capsule at the top, and closes into it. Not over what is full screen.
+    fn notify(&mut self, st: &State, motion: Motion, dirty: u32) -> Result<()> {
+        let want = st.top_note() && (!self.kept_off || self.side == Side::Here);
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let small = layout::top(self.ctx, (120.0, 34.0));
+        if want {
+            let r = layout::top(self.ctx, views::size(st, &self.gfx.shared, self.ctx, &What::Note));
+            if let Some(s) = &mut self.note {
+                return s.update(&cx, &What::Note, r, dirty, motion.panel());
+            }
+            let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &What::Note, r, (0.5, 0.0))?;
+            self.panels.Children()?.InsertAtBottom(&s.glass.root)?;
+            if !motion.reduced {
+                s.stretch(&cx, small, None)?;
+            }
+            s.glass.pop_in((r.cx() * self.scale, r.y * self.scale), motion.popover().mul_f32(0.6))?;
+            s.stretch(&cx, r, motion.panel())?;
+            self.note = Some(s);
+        } else if let Some(s) = self.note.take() {
+            if !motion.reduced {
+                s.stretch(&cx, small, motion.retreat())?;
+            }
+            s.glass.pop_out(motion.popover().mul_f32(1.5))?;
+            self.leaving.push((s, None));
+        }
         Ok(())
     }
 
@@ -587,6 +630,14 @@ impl Overlay {
         [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
+    /// The notification, if the window it is in can be seen.
+    fn note_seen(&self) -> &Option<Surface> {
+        if self.side == Side::Gone {
+            &None
+        } else {
+            &self.note
+        }
+    }
     /// Take clicks exactly where there is glass.
     fn mask(&mut self, st: &State) {
         let k = self.scale;
@@ -602,10 +653,11 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu, self.note_seen()].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
         }
+        v.extend(self.pet_boxes.iter().map(|b| (b.0, b.1, b.2, b.3, 0)));
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
             if bounds != self.input_bounds {
@@ -615,6 +667,25 @@ impl Overlay {
             win::region(self.input, (bounds.0, bounds.1), &v);
             self.region = v;
         }
+    }
+
+    /// The cat takes clicks in these boxes, in pixels of the screen.
+    pub fn pet_touch(&mut self, st: &State, boxes: Vec<(i32, i32, i32, i32)>) {
+        if boxes != self.pet_boxes {
+            self.pet_boxes = boxes;
+            self.mask(st);
+        }
+    }
+    /// The islands that are just islands now, and where they are.
+    pub fn resting(&self) -> impl Iterator<Item = (Island, Rect)> + '_ {
+        self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| (b.0, b.1.rect))
+    }
+    /// Whatever is open on this screen.
+    pub fn in_the_way(&self) -> Vec<Rect> {
+        let grown = self.bar.iter().filter(|b| self.side.shows(b.0) && !matches!(b.1.what, What::Island(_))).map(|b| b.1.rect);
+        // A cat does not run from its own menu.
+        let open = [&self.pop, &self.sheet, &self.menu].into_iter().flatten().filter(|s| s.what != What::Menu(Menu::Pet));
+        grown.chain(open.map(|s| s.rect)).collect()
     }
 
     /// The part between the middle of an island and the edge of the screen. It belongs to the island
@@ -637,7 +708,7 @@ impl Overlay {
                 out.push(Slot::Bar(*i));
             }
         }
-        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
+        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu), (Slot::Note, &mut self.note)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
                     out.push(slot);
@@ -654,6 +725,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
+            Slot::Note => self.note_seen().as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
     }
@@ -664,13 +736,14 @@ impl Overlay {
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
+            Slot::Note => self.note.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
         }?;
         Some(f(&cx, surface))
     }
     /// What is at a point, from the top layer down.
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
+        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Note];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
@@ -882,7 +955,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo, &mut self.note].into_iter().flatten()) {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

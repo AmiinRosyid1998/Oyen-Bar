@@ -10,6 +10,7 @@ mod install;
 mod jobs;
 mod layout;
 mod overlay;
+mod pet;
 mod pick;
 mod render;
 mod search;
@@ -31,6 +32,8 @@ const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --quit        end the running copy
+  --feed        give the cats of the running copy food
+  --ball        throw them the ball
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
@@ -73,6 +76,8 @@ fn main() {
                 guard::ended(pid, Duration::from_secs(10));
             }
         }
+        "--feed" => drop(win::call(win::Call::Feed)),
+        "--ball" => drop(win::call(win::Call::Ball)),
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),

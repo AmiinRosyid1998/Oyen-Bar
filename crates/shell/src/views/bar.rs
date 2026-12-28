@@ -4,7 +4,7 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
@@ -14,6 +14,7 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+const NOTE_H: f32 = 62.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -62,7 +63,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
-        Pill::Toast => 62.0,
+        Pill::Toast => NOTE_H,
         _ => PILL_H,
     }
 }
@@ -85,6 +86,57 @@ pub fn draw(ui: &mut Ui, i: Island) {
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
 
+/// The notification at the top of the screen: black, with the picture on the left and the time on the right.
+const ISLAND: (f32, f32) = (300.0, 400.0);
+const ISLAND_H: f32 = 68.0;
+const ISLAND_ICON: f32 = 42.0;
+/// What is left and right of the words.
+const ISLAND_SIDES: (f32, f32) = (13.0 + ISLAND_ICON + 12.0, 24.0);
+fn note_words(st: &State) -> Option<(String, String, String)> {
+    let n = &st.toast.as_ref()?.note;
+    let (title, body) = if n.title.is_empty() { (&n.app, n.body.as_str()) } else { (&n.title, n.body.as_str()) };
+    Some((title.clone(), if body.is_empty() { n.app.clone() } else { body.replace('\n', " · ") }, tr("now").to_string()))
+}
+pub fn note_size(st: &State, sh: &Shared) -> (f32, f32) {
+    let w = note_words(st).map_or(0.0, |(title, body, when)| {
+        let first = sh.measure(&title, 14.5, 600, None).0 + 14.0 + sh.measure(&when, 12.0, 400, None).0;
+        first.max(sh.measure(&body, 13.0, 400, None).0).ceil() + 2.0
+    });
+    ((w + ISLAND_SIDES.0 + ISLAND_SIDES.1).clamp(ISLAND.0, ISLAND.1), ISLAND_H)
+}
+pub fn draw_note(ui: &mut Ui) {
+    let (st, a) = (ui.st, ui.p.area());
+    ui.c = super::palette(st, &What::Note);
+    let c = ui.c;
+    let Some((label, act)) = toast_opens(st) else { return };
+    let Some((title, body, when)) = note_words(st) else { return };
+    let Some(n) = st.toast.as_ref().map(|t| &t.note) else { return };
+    // There is no cross on it, so the other button sends it away.
+    ui.spot(a, &label, a.h / 2.0, act).alt = Act::NoteDismiss(n.id);
+    let icon = rect(13.0, (a.h - ISLAND_ICON) / 2.0, ISLAND_ICON, ISLAND_ICON);
+    match Color::parse(&n.body) {
+        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, icon),
+        Some(picked) => ui.p.fill(icon, ISLAND_ICON * 0.26, picked),
+        None if n.app == smooth_core::APP => super::welcome::mark(ui, icon.center(30.0, 30.0)),
+        None => ui.p.icon(g::BELL, icon, 22.0, c.dim),
+    }
+    let words = rect(ISLAND_SIDES.0, 0.0, a.w - ISLAND_SIDES.0 - ISLAND_SIDES.1, a.h);
+    let late = ui.p.measure(&when, 12.0, 400).ceil() + 2.0;
+    ui.text(&title, rect(words.x, 13.0, words.w - late - 10.0, 21.0), 14.5, 600, c.text);
+    ui.right(&when, rect(words.right() - late, 14.0, late, 20.0), 12.0, 400, c.faint);
+    ui.text(&body, rect(words.x, 34.0, words.w, 20.0), 13.0, 400, c.dim);
+}
+/// What a notification is called and what a click on it does.
+fn toast_opens(st: &State) -> Option<(String, Act)> {
+    let t = st.toast.as_ref()?;
+    let act = match &t.to {
+        To::Sender => Act::NoteOpen(t.note.id),
+        To::Thread(id) => Act::Agent(id.clone()),
+        To::Update => Act::Open(What::Update),
+    };
+    Some((format!("{}: {}. {}", t.note.app, t.note.title, t.note.body), act))
+}
+
 /// What an island says, in words.
 fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
@@ -97,7 +149,12 @@ fn detail(st: &State, i: Island) -> String {
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
-            let all: Vec<_> = on_bar(st).map(|(p, w)| format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0)))).collect();
+            let all: Vec<_> = on_bar(st)
+                .map(|(p, w)| match whole_limits(p, utc(st)) {
+                    l if l.is_empty() => format!("{} {}", p.name, percent(st.cfg.ai.shown(w.used / 100.0))),
+                    l => l.iter().fold(p.name.clone(), |s, w| s + &format!(" {} {}", short_length(w.length), percent(st.cfg.ai.shown(w.used / 100.0)))),
+                })
+                .collect();
             let what = if st.cfg.ai.count == Count::Left && !all.is_empty() { format!("{} ", tr("Left:")) } else { String::new() };
             what + &all.join(", ")
         }
@@ -111,17 +168,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
-            Pill::Toast => {
-                let t = st.toast.as_ref()?;
-                (
-                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
-                    match &t.to {
-                        To::Sender => Act::NoteOpen(t.note.id),
-                        To::Thread(id) => Act::Agent(id.clone()),
-                        To::Update => Act::Open(What::Update),
-                    },
-                )
-            }
+            Pill::Toast => toast_opens(st)?,
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
@@ -161,6 +208,26 @@ pub fn load_color(c: &Palette, v: f32) -> Color {
     } else {
         c.accent
     }
+}
+/// Claude and Codex keep a colour of their own; any other account follows the accent.
+pub fn plan_color(c: &Palette, name: &str, v: f32) -> Color {
+    match (name, c.dark) {
+        ("Claude", true) => rgb(0xf08a4b),
+        ("Claude", false) => rgb(0xc8602a),
+        ("Codex", true) => rgb(0xc4e4ff),
+        ("Codex", false) => rgb(0x4a90c2),
+        _ => load_color(c, v),
+    }
+}
+/// The limits on everything, the shortest first: the session, then the week.
+fn whole_limits(p: &smooth_core::usage::Plan, now: i64) -> Vec<smooth_core::usage::Window> {
+    let mut all: Vec<_> = p.windows.iter().filter(|w| w.label.is_empty()).map(|w| w.current(now)).collect();
+    all.sort_by_key(|w| w.length);
+    all
+}
+/// `5h`, `7d`.
+fn short_length(seconds: i64) -> String {
+    if seconds < 86400 { format!("{}h", seconds / 3600) } else { format!("{}d", seconds / 86400) }
 }
 /// The empty part next to it. That is all there is to see of a limit with nothing left, so it has to say so.
 pub fn load_track(c: &Palette, v: f32) -> Color {
@@ -388,17 +455,29 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             for (p, w) in on_bar(st) {
-                let v = w.used / 100.0;
-                let shown = cfg.shown(v);
-                f.gap(if any { 12.0 } else { 0.0 });
+                f.gap(if any { 14.0 } else { 0.0 });
                 any = true;
-                f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, load_color(&c, v), load_track(&c, v)));
-                f.gap(7.0);
                 if cfg.detail == Detail::Names {
-                    f.text(&p.name, 12.5, 400, c.dim);
-                    f.gap(5.0);
+                    f.text(&p.name, 12.5, 600, plan_color(&c, &p.name, w.used / 100.0));
+                    f.gap(8.0);
                 }
-                f.sized(&percent(shown), "88%", 13.0, 600, c.text);
+                let limits = whole_limits(p, utc(st));
+                for (i, w) in if limits.is_empty() { vec![w] } else { limits }.iter().enumerate() {
+                    let v = w.used / 100.0;
+                    let shown = cfg.shown(v);
+                    let col = plan_color(&c, &p.name, v);
+                    f.gap(if i > 0 { 9.0 } else { 0.0 });
+                    f.add(18.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 7.5, 2.8, shown, col, col.alpha(0.25)));
+                    f.gap(5.0);
+                    f.sized(&percent(shown), "88%", 13.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
+                    // The time until it starts over; without one, which limit it is.
+                    let left = w.resets_at - utc(st);
+                    let note = if left > 0 { span(left) } else if w.length > 0 { short_length(w.length) } else { String::new() };
+                    if !note.is_empty() {
+                        f.gap(4.0);
+                        f.text(&note, 11.5, 400, c.dim);
+                    }
+                }
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);
@@ -552,6 +631,29 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+fn toast(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let Some(Toast { note: n, .. }) = &st.toast else { return };
+    f.gap(16.0);
+    f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
+        Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
+        None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
+        None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+    });
+    f.gap(13.0);
+    let body = n.body.replace('\n', " · ");
+    let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+    f.add(w, |ui, r| {
+        ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+    });
+    f.gap(8.0);
+    f.add(30.0, |ui, r| {
+        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+    });
+    f.gap(12.0);
+}
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -649,28 +751,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(8.0);
         }
-        Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
-            f.gap(16.0);
-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
-                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
-                Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
-            });
-            f.gap(13.0);
-            let body = n.body.replace('\n', " · ");
-            let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
-            f.add(w, |ui, r| {
-                ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-                ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
-            });
-            f.gap(8.0);
-            f.add(30.0, |ui, r| {
-                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-            });
-            f.gap(12.0);
-        }
+        Pill::Toast => toast(f, st),
         Pill::Shot => {
             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
             f.gap(SHOT_GAP);

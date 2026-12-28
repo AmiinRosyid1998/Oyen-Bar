@@ -102,6 +102,20 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
+        Menu::Pet => {
+            let mut v = vec![];
+            if st.cfg.pet.food {
+                v.push(i(g::FOOD, tr("Feed the cats"), Act::PetFeed));
+            }
+            if st.cfg.pet.ball {
+                v.push(i(g::BALL, tr("Throw the ball"), Act::PetBall));
+            }
+            if !v.is_empty() {
+                v.push(None);
+            }
+            v.push(i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Pet))));
+            v
+        }
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

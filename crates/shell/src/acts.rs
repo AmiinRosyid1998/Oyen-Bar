@@ -39,6 +39,9 @@ impl App {
         }
         match a {
             Act::None | Act::Slide(_) => {}
+            Act::PetSound => self.pet_preview(),
+            Act::PetFeed => self.pet_feed(),
+            Act::PetBall => self.pet_throw(),
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {

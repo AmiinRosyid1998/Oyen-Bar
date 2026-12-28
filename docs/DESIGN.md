@@ -18,6 +18,7 @@ This is the map: what the parts are, which rules hold them together, and the rea
 motion   springs; no dependencies            ┐
 shapes   colours, palettes, rectangles       ├ MIT or Apache-2.0, usable on their own
 compose  glass, text, small moving parts     ┘
+pet      the cat: model, animation, behaviour, picture; no dependencies on the rest
 core     settings, dates, search, parsers, which button belongs to which window
 platform windows, keys, sound, media, network, notifications, taskbar, tray
 shell    state, views, input, and the loop that ties them together
@@ -295,3 +296,23 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.
+
+## The cat
+
+`crates/pet` knows nothing of Windows. `Model` reads `assets/Oyen.glb`, `Rig` blends its clips and adds what they
+cannot know (feet that stay put, a head that follows the pointer, sitting, sleeping), `Brain` decides, `Canvas` draws. It is
+drawn in software, like the rest of the interface: a hardware device costs more memory than the whole program, and the cat
+is seventy pixels high.
+
+`shell/src/pet.rs` gives it the tops of the islands as ledges, minus what an open panel covers, and puts its picture between
+the islands and the panels. This is the one exception to rule 2: while it is awake it is drawn 10 to 30 times a second, asked for one
+picture at a time, a few times when it sleeps, and not at all when the screen is off, in a game, or when it is switched off.
+Its outline is added to the region of the input window only while the pointer is near.
+
+Mochi (`mochi`) is the same model in another coat. `Duet` plays the scenes the two have together, `Toys` moves the ball and the
+bowl and sends the cats to them; only one of the two has the cats at a time, and what the user asks for ends a scene. `talk`
+holds their words, Indonesian or English after the region of the account. The letters over a sleeping cat are moved by the
+compositor. `smooth --feed` and `smooth --ball` do what the menu of a cat does.
+
+`cargo run --release -p smooth-pet --example moments out.png` draws its postures, `--example sheet` every clip,
+`--example together` and `--example toys` the two of them.

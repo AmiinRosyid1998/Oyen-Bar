@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Island, Pet};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -41,6 +41,10 @@ pub enum Grab {
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
+    /// The ball of the cats.
+    Ball(crate::pet::Throw),
+    /// A finger on the cat.
+    Pet(crate::pet::Finger),
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -110,6 +114,12 @@ impl App {
         }
         self.at_the_edge(n);
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if matches!(self.grab, Grab::Pet(_)) {
+            return self.pet_moved(x, y);
+        }
+        if matches!(self.grab, Grab::Ball(_)) {
+            return self.ball_moved(x, y);
+        }
         match &self.grab {
             Grab::None => {
                 self.point(n, Some((x, y)));
@@ -176,7 +186,7 @@ impl App {
                 let i = *i;
                 self.drag_island(n, i, x);
             }
-            Grab::Window => {}
+            Grab::Window | Grab::Pet(_) | Grab::Ball(_) => {}
         }
     }
 
@@ -353,6 +363,16 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
+        if hit.is_none() && button == Button::Left && self.on_ball(n, x, y) {
+            win::capture(Some(h));
+            self.grab = Grab::Ball(crate::pet::Throw::new(x, y));
+            return;
+        }
+        if let Some(who) = self.on_pet(n, x, y).filter(|_| hit.is_none()) {
+            win::capture(Some(h));
+            self.grab = Grab::Pet(crate::pet::Finger { who, from: (x, y), since: Instant::now(), button, petting: false, carrying: false });
+            return;
+        }
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
@@ -480,6 +500,12 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
+            Grab::Pet(f) => {
+                if self.pet_released(f, true) {
+                    self.open_menu(What::Menu(Menu::Pet), monitor, x, y);
+                }
+            }
+            Grab::Ball(t) => self.ball_released(t),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -512,6 +538,10 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Text(..) => {}
+            Grab::Pet(f) => {
+                self.pet_released(f, false);
+            }
+            Grab::Ball(t) => self.ball_released(t),
         }
     }
 
@@ -550,6 +580,18 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Pet(d) => {
+                let d = *d;
+                let of = |(a, b): (f32, f32)| (a + (b - a) * v).round();
+                self.set(|c| match d {
+                    PetDial::Size => c.pet.size = of(Pet::SIZE),
+                    PetDial::Speed => c.pet.speed = of(Pet::SPEED),
+                    PetDial::Jumps => c.pet.jumps = (v * 100.0).round() / 100.0,
+                    PetDial::Volume => c.pet.volume = (v * 100.0).round() / 100.0,
+                    PetDial::Meow => c.pet.meow = (v * 100.0).round() / 100.0,
+                    PetDial::Purr => c.pet.purr = (v * 100.0).round() / 100.0,
+                })
+            }
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }

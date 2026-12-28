@@ -142,6 +142,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub pet: Pet,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -302,6 +303,102 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+choice! {
+    /// How much the cat is up to.
+    PetMood { Normal, Calm, Playful }
+}
+choice! {
+    /// How smoothly the cat is drawn. By itself it does less when the computer is busy.
+    PetPerformance { Auto, Low, Balanced, High }
+}
+
+/// The cat on the bar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pet {
+    pub enabled: bool,
+    /// Mochi is there too.
+    pub mochi: bool,
+    /// The two of them play, wash and sleep together.
+    pub together: bool,
+    /// How high it is when it stands, in units of the interface.
+    pub size: f32,
+    /// Units a second at a walk.
+    pub speed: f32,
+    /// 0–1: how often it goes to another island.
+    pub jumps: f32,
+    pub mood: PetMood,
+    pub performance: PetPerformance,
+    /// It looks at the pointer, and plays with it.
+    pub cursor: bool,
+    pub clicks: bool,
+    /// It can be picked up.
+    pub drag: bool,
+    pub jumping: bool,
+    /// It notices the load, the battery and the time of day.
+    pub reactions: bool,
+    pub sound: bool,
+    /// 0–1; the other two are parts of it.
+    pub volume: f32,
+    pub meow: f32,
+    pub purr: f32,
+    pub quiet: bool,
+    /// They say hello, and a word now and then, in a bubble.
+    pub greet: bool,
+    /// They can be given food, and ask for it.
+    pub food: bool,
+    /// There is a ball to throw, and they take it out themselves now and then.
+    pub ball: bool,
+    /// Hours of the day.
+    pub quiet_from: u8,
+    pub quiet_to: u8,
+    pub hide_fullscreen: bool,
+}
+impl Default for Pet {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            mochi: true,
+            together: true,
+            size: 72.0,
+            speed: 42.0,
+            jumps: 0.5,
+            mood: PetMood::Normal,
+            performance: PetPerformance::Auto,
+            cursor: true,
+            clicks: true,
+            drag: true,
+            jumping: true,
+            reactions: true,
+            sound: true,
+            volume: 0.2,
+            meow: 1.0,
+            purr: 0.7,
+            quiet: false,
+            greet: true,
+            food: true,
+            ball: true,
+            quiet_from: 22,
+            quiet_to: 7,
+            hide_fullscreen: true,
+        }
+    }
+}
+impl Pet {
+    pub const SIZE: (f32, f32) = (44.0, 128.0);
+    pub const SPEED: (f32, f32) = (18.0, 100.0);
+    fn repair(&mut self) {
+        let d = Pet::default();
+        let fix = |v: &mut f32, (a, b): (f32, f32), or: f32| *v = if v.is_finite() { v.clamp(a, b) } else { or };
+        fix(&mut self.size, Self::SIZE, d.size);
+        fix(&mut self.speed, Self::SPEED, d.speed);
+        for (v, or) in [(&mut self.jumps, d.jumps), (&mut self.volume, d.volume), (&mut self.meow, d.meow), (&mut self.purr, d.purr)] {
+            fix(v, (0.0, 1.0), or);
+        }
+        (self.quiet_from, self.quiet_to) = (self.quiet_from.min(23), self.quiet_to.min(23));
+    }
+}
+
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -435,6 +532,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            pet: section(&t, "pet"),
         };
         c.repair();
         c
@@ -460,6 +558,7 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.pet.repair();
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -488,6 +587,16 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_cat_is_remembered_and_kept_in_bounds() {
+        let mut c = Config::parse("");
+        assert!(c.pet.enabled && c.pet.volume == 0.2 && (64.0..=80.0).contains(&c.pet.size));
+        (c.pet.mood, c.pet.performance, c.pet.quiet, c.pet.size) = (PetMood::Playful, PetPerformance::Low, true, 90.0);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        let c = Config::parse("[pet]\nsize = 4000.0\nvolume = -3.0\nspeed = nan\nquiet_from = 77\nmood = \"angry\"\nenabled = false");
+        assert_eq!((c.pet.size, c.pet.volume, c.pet.speed, c.pet.quiet_from, c.pet.mood, c.pet.enabled), (128.0, 0.0, 42.0, 23, PetMood::Normal, false));
     }
 
     #[test]

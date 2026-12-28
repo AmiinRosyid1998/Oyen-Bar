@@ -140,6 +140,13 @@ name = "smooth-motion"
 version = "0.6.0"
 
 [[package]]
+name = "smooth-pet"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "smooth-platform"
 version = "0.6.0"
 dependencies = [
@@ -164,6 +171,7 @@ dependencies = [
  "smooth-compose",
  "smooth-core",
  "smooth-motion",
+ "smooth-pet",
  "smooth-platform",
  "windows",
  "windows-core",

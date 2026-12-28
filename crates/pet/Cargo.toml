@@ -1,0 +1,11 @@
+[package]
+name = "smooth-pet"
+description = "Oyen, the cat that lives on the bar: model, animation, behaviour and picture, free of OS code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true

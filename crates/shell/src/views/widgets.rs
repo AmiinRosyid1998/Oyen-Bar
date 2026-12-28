@@ -340,7 +340,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         let bar = rect(l.x, l.y + 5.0, l.w, 7.0);
         ui.p.fill(bar, 3.5, load_track(&c, v));
         if shown > 0.0 {
-            ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(7.0), 7.0), 3.5, load_color(&c, v));
+            ui.p.fill(rect(bar.x, bar.y, (bar.w * shown.min(1.0)).max(7.0), 7.0), 3.5, crate::views::bar::plan_color(&c, &p.name, v));
         }
         // Where an even pace would be by now.
         if let Some(g) = w.gone(now) {
