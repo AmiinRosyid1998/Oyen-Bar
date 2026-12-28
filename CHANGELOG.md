@@ -20,7 +20,9 @@ The first version of Oyen Bar, made from Smooth 0.6.0.
 
 - The bar has a light shadow.
 
-# Before: Smooth
+## Before: Smooth
+
+What follows are the changes of Smooth, from which Oyen Bar was made.
 
 ## 0.6.0
 

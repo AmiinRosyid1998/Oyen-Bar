@@ -60,7 +60,9 @@ jobs:
           path: out
       - run: sha256sum --check --strict SHA256SUMS.txt
         working-directory: out
+      # GitHub offers this only for public repositories on most plans; the release does not depend on it.
       - name: Attest build provenance
+        continue-on-error: true
         uses: actions/attest@v4
         with:
           subject-path: out/*.exe
