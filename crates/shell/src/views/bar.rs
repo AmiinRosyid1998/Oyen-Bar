@@ -227,7 +227,11 @@ fn whole_limits(p: &smooth_core::usage::Plan, now: i64) -> Vec<smooth_core::usag
 }
 /// `5h`, `7d`.
 fn short_length(seconds: i64) -> String {
-    if seconds < 86400 { format!("{}h", seconds / 3600) } else { format!("{}d", seconds / 86400) }
+    if seconds < 86400 {
+        format!("{}h", seconds / 3600)
+    } else {
+        format!("{}d", seconds / 86400)
+    }
 }
 /// The empty part next to it. That is all there is to see of a limit with nothing left, so it has to say so.
 pub fn load_track(c: &Palette, v: f32) -> Color {
@@ -472,7 +476,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&percent(shown), "88%", 13.0, 600, if v > 0.8 { load_color(&c, v) } else { c.text });
                     // The time until it starts over; without one, which limit it is.
                     let left = w.resets_at - utc(st);
-                    let note = if left > 0 { span(left) } else if w.length > 0 { short_length(w.length) } else { String::new() };
+                    let note = if left > 0 {
+                        span(left)
+                    } else if w.length > 0 {
+                        short_length(w.length)
+                    } else {
+                        String::new()
+                    };
                     if !note.is_empty() {
                         f.gap(4.0);
                         f.text(&note, 11.5, 400, c.dim);

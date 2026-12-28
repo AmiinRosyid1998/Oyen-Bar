@@ -21,8 +21,18 @@ fn main() {
         let (clip, want, yaw, t): (&str, Want, f32, u32) = match (i / cols, i % cols) {
             (0, k) => ("Walk", Want { walking: true, step: 0.04 + k as f32 * 0.0036, ..Want::default() }, 66.0, 30),
             (1, k) => ("Run", Want { walking: true, running: true, step: 0.08 + k as f32 * 0.0074, ..Want::default() }, 66.0, 30),
-            (2, k) => (["Idle", "LickPaw", "Groom", "ScratchEar", "Yawn", "Purr"][k], Want { sit: true, closed: if k == 5 { 0.8 } else { 0.0 }, ..Want::default() }, [46.0, 46.0, 46.0, 46.0, 38.0, 20.0][k], [60, 48, 54, 50, 52, 60][k]),
-            (_, k) => ("Sleep", Want { curl: k != 4, closed: if k == 4 { 0.0 } else { 1.0 }, look: if k == 4 { (40.0, -20.0) } else { (0.0, 0.0) }, ..Want::default() }, [50.0, 66.0, 30.0, -50.0, 46.0, 50.0][k], [60, 60, 60, 60, 60, 15][k]),
+            (2, k) => (
+                ["Idle", "LickPaw", "Groom", "ScratchEar", "Yawn", "Purr"][k],
+                Want { sit: true, closed: if k == 5 { 0.8 } else { 0.0 }, ..Want::default() },
+                [46.0, 46.0, 46.0, 46.0, 38.0, 20.0][k],
+                [60, 48, 54, 50, 52, 60][k],
+            ),
+            (_, k) => (
+                "Sleep",
+                Want { curl: k != 4, closed: if k == 4 { 0.0 } else { 1.0 }, look: if k == 4 { (40.0, -20.0) } else { (0.0, 0.0) }, ..Want::default() },
+                [50.0, 66.0, 30.0, -50.0, 46.0, 50.0][k],
+                [60, 60, 60, 60, 60, 15][k],
+            ),
         };
         for n in 0..t {
             r.step(&m, &want, 1.0 / 30.0, &mut dice);

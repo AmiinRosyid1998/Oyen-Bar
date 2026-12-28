@@ -205,7 +205,9 @@ pub fn zed(n: f32) -> Picture {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Task {
     None,
-    Ball { hit: bool },
+    Ball {
+        hit: bool,
+    },
     Eat,
     /// Offended, with its back to the bowl.
     Sulk,

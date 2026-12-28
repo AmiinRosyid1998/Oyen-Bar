@@ -327,7 +327,8 @@ impl Rig {
             let mut above = world[self.body].1;
             for (i, j) in self.tail.iter().enumerate() {
                 let next = self.tail.get(i + 1).map_or(m.joints[*j].at + v3(0.13, 0.04, 0.07), |n| m.joints[*n].at);
-                let dirs = if curl >= sit { [(150.0, -0.55), (115.0, -0.25), (70.0, 0.0), (35.0, 0.0), (10.0, 0.1f32)] } else { [(165.0, -0.7), (140.0, -0.35), (105.0, 0.0), (75.0, 0.05), (50.0, 0.3)] };
+                let dirs =
+                    if curl >= sit { [(150.0, -0.55), (115.0, -0.25), (70.0, 0.0), (35.0, 0.0), (10.0, 0.1f32)] } else { [(165.0, -0.7), (140.0, -0.35), (105.0, 0.0), (75.0, 0.05), (50.0, 0.3)] };
                 let (a, y): (f32, f32) = dirs[i];
                 let (s, c) = a.to_radians().sin_cos();
                 let r = Quat::between(next - m.joints[*j].at, v3(s, y, c)) * m.joints[*j].turned;

@@ -36,7 +36,15 @@ pub fn mesh(m: &Model) -> Mesh {
         .map(|v| {
             // The iris is the only part of an eye that is neither nearly black nor nearly white.
             let iris = v.eye && (0.1..0.8).contains(&v.color.x);
-            let color = if v.coat { coat(v.p) } else if iris { EYE } else if v.color.x > 0.9 && (0.4..0.6).contains(&v.color.z) { v3(0.95, 0.86, 0.76) } else { v.color };
+            let color = if v.coat {
+                coat(v.p)
+            } else if iris {
+                EYE
+            } else if v.color.x > 0.9 && (0.4..0.6).contains(&v.color.z) {
+                v3(0.95, 0.86, 0.76)
+            } else {
+                v.color
+            };
             Vert { color, ..*v }
         })
         .collect();
@@ -60,7 +68,16 @@ fn ball(to: &mut Mesh, joint: u8, at: V3, size: V3, lean: f32) {
         for i in 0..ROUND {
             let (a, b) = (std::f32::consts::TAU * i as f32 / ROUND as f32).sin_cos();
             let n = v3(s * b, c, s * a);
-            to.verts.push(Vert { p: at + r.turn(n.times(size)), n: r.turn(v3(n.x / size.x, n.y / size.y, n.z / size.z).unit()), color: PINK, shine: 0.3, eye: false, coat: false, joints: [joint, 0, 0, 0], weights: [1.0, 0.0, 0.0, 0.0] });
+            to.verts.push(Vert {
+                p: at + r.turn(n.times(size)),
+                n: r.turn(v3(n.x / size.x, n.y / size.y, n.z / size.z).unit()),
+                color: PINK,
+                shine: 0.3,
+                eye: false,
+                coat: false,
+                joints: [joint, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            });
         }
     }
     for j in 0..HIGH {

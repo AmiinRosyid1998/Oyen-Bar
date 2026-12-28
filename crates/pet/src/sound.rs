@@ -35,11 +35,15 @@ impl Sound {
     pub fn higher(self, by: f32) -> Option<Vec<i16>> {
         let s = self.samples()?;
         let at = |i: usize| s.get(i).copied().unwrap_or(0) as f32;
-        Some((0..(s.len() as f32 / by) as usize).map(|i| {
-            let x = i as f64 * by as f64;
-            let (n, k) = (x as usize, x.fract() as f32);
-            (at(n) * (1.0 - k) + at(n + 1) * k) as i16
-        }).collect())
+        Some(
+            (0..(s.len() as f32 / by) as usize)
+                .map(|i| {
+                    let x = i as f64 * by as f64;
+                    let (n, k) = (x as usize, x.fract() as f32);
+                    (at(n) * (1.0 - k) + at(n + 1) * k) as i16
+                })
+                .collect(),
+        )
     }
     /// 16-bit samples, one channel, 48 000 a second.
     pub fn samples(self) -> Option<Vec<i16>> {
@@ -57,7 +61,7 @@ fn read(b: &[u8]) -> Option<Vec<i16>> {
         let d = b.get(at + 8..(at + 8 + n).min(b.len()))?;
         match &h[..4] {
             b"fmt " => good = d.get(..16)? == [1, 0, 1, 0, 0x80, 0xBB, 0, 0, 0, 0x77, 1, 0, 2, 0, 16, 0],
-            b"data" if good => return Some(d.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]])).collect()),
+            b"data" if good => return Some(d.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes([s[0], s[1]])).collect()),
             _ => {}
         }
         at += 8 + n + (n & 1);

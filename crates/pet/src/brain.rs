@@ -986,19 +986,19 @@ impl Brain {
         let tired = (self.awake / 240.0).min(3.0) * if night { 3.0 } else { 1.0 } * if weak { 2.0 } else { 1.0 };
         let others = self.others(w);
         let kinds = [
-            (0u8, 5.0 * lively),                                                              // walk
-            (1, 1.1 * lively),                                                                // run
-            (2, if others.is_empty() { 0.0 } else { 9.0 * self.habits.jumps * lively }),      // another island
-            (3, 3.0 * still),                                                                 // sit
-            (4, 2.6 * still),                                                                 // wash
-            (5, 1.0),                                                                         // stretch
-            (6, 0.8 + tired),                                                                 // yawn
-            (7, 2.0),                                                                         // look around
-            (8, 1.6),                                                                         // sniff
-            (9, 1.1 * lively),                                                                // roll or play
-            (10, 0.55),                                                                       // meow
-            (11, 1.6),                                                                        // tail, ears
-            (12, 2.2 * tired * still),                                                        // sleep
+            (0u8, 5.0 * lively),                                                         // walk
+            (1, 1.1 * lively),                                                           // run
+            (2, if others.is_empty() { 0.0 } else { 9.0 * self.habits.jumps * lively }), // another island
+            (3, 3.0 * still),                                                            // sit
+            (4, 2.6 * still),                                                            // wash
+            (5, 1.0),                                                                    // stretch
+            (6, 0.8 + tired),                                                            // yawn
+            (7, 2.0),                                                                    // look around
+            (8, 1.6),                                                                    // sniff
+            (9, 1.1 * lively),                                                           // roll or play
+            (10, 0.55),                                                                  // meow
+            (11, 1.6),                                                                   // tail, ears
+            (12, 2.2 * tired * still),                                                   // sleep
         ];
         let weight = |k: &(u8, f32)| if self.recent.contains(&k.0) { k.1 * 0.12 } else { k.1 };
         let total: f32 = kinds.iter().map(weight).sum();
@@ -1253,10 +1253,12 @@ mod tests {
     #[test]
     fn it_feels_the_computer() {
         let (m, mut w) = (model(), world());
-        let seen = |b: &mut Brain, w: &World, clip: &str| (0..30 * 25).any(|_| {
-            b.step(m, w, DT);
-            b.doing(m) == clip
-        });
+        let seen = |b: &mut Brain, w: &World, clip: &str| {
+            (0..30 * 25).any(|_| {
+                b.step(m, w, DT);
+                b.doing(m) == clip
+            })
+        };
         let mut b = Brain::new(m, Habits::default(), 21);
         w.plugged = Some(false);
         assert!(!seen(&mut b, &w, "StartledReaction"));

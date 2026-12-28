@@ -7,8 +7,8 @@ use crate::jobs::{Link, Msg};
 use crate::overlay::{Overlay, Side};
 use smooth_compose::painter::{Align, TextStyle};
 use smooth_compose::{Gfx, Layer};
-use smooth_core::rect;
 use smooth_core::config::{Config, Edge, PetMood, PetPerformance};
+use smooth_core::rect;
 use smooth_pet::brain::{Brain, Friend, Habits, Ledge, Mood, Pace, World, TALL};
 use smooth_pet::draw::{Canvas, View};
 use smooth_pet::duet::Duet;
@@ -305,7 +305,30 @@ fn seed() -> u64 {
 impl Pet {
     fn new(model: Box<Model>, c: &Config) -> Pet {
         let now = Instant::now();
-        let mut p = Pet { model, cats: vec![], duet: Duet::new(seed()), last: now, voice: None, clips: HashMap::new(), humming: None, spoke: now, toys: Toys::new(seed()), ball: Thing::default(), bowl: Thing::default(), brim: Thing::default(), filled: None, home: 0, say: Default::default(), bubble: None, hush: 0.0, away: false, fresh: 0.0, low: false, speak_soon: false, dice: seed() | 1 };
+        let mut p = Pet {
+            model,
+            cats: vec![],
+            duet: Duet::new(seed()),
+            last: now,
+            voice: None,
+            clips: HashMap::new(),
+            humming: None,
+            spoke: now,
+            toys: Toys::new(seed()),
+            ball: Thing::default(),
+            bowl: Thing::default(),
+            brim: Thing::default(),
+            filled: None,
+            home: 0,
+            say: Default::default(),
+            bubble: None,
+            hush: 0.0,
+            away: false,
+            fresh: 0.0,
+            low: false,
+            speak_soon: false,
+            dice: seed() | 1,
+        };
         p.settle(c);
         p
     }
@@ -851,7 +874,7 @@ impl App {
         p.call();
         if !t.moved {
             // Only a tap.
-            let side = if t.when.elapsed().as_nanos() % 2 == 0 { 1.0 } else { -1.0 };
+            let side = if t.when.elapsed().as_nanos().is_multiple_of(2) { 1.0 } else { -1.0 };
             return p.toys.release(side * 320.0, -330.0);
         }
         // Held still before it was let go of.

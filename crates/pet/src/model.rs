@@ -303,5 +303,5 @@ fn thin(to: &mut Mesh, verts: &[Vert], tris: &[u32], cell: f32) {
     for (v, n) in to.verts[first..].iter_mut().zip(count) {
         (v.p, v.n, v.color) = (v.p * (1.0 / n), v.n.unit(), v.color * (1.0 / n));
     }
-    to.tris.extend(tris.chunks_exact(3).map(|t| [new[t[0] as usize], new[t[1] as usize], new[t[2] as usize]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]));
+    to.tris.extend(tris.as_chunks::<3>().0.iter().map(|t| [new[t[0] as usize], new[t[1] as usize], new[t[2] as usize]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]));
 }

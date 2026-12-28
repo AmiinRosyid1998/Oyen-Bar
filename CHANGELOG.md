@@ -1,7 +1,26 @@
 # Changes
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+those who use Oyen Bar: what they will notice, in plain words.
+
+## 1.0.0
+
+The first version of Oyen Bar, made from Smooth 0.6.0.
+
+### New
+
+- Two cats live on the bar: Oyen, and Mochi with the pink bow. They walk, play, wash and sleep, alone and together.
+- Right-click a cat to feed them or throw the ball. They greet you by name.
+- The bar shows how much of Claude and Codex you have used, for the session and the week, and when it starts over. It is read from
+  Claude Code and Codex themselves; no other program is needed.
+- Notifications grow from the top of the screen.
+- `Oyen-Bar-Setup.exe` installs the program when you open it.
+
+### Better
+
+- The bar has a light shadow.
+
+# Before: Smooth
 
 ## 0.6.0
 

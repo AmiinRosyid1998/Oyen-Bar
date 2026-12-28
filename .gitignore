@@ -1,3 +1,6 @@
 /target/
 *.pdb
 /out/
+# The copy that runs here, and what is given to others.
+/app/
+/dist/
