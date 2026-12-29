@@ -28,6 +28,15 @@ impl Ledge {
     }
 }
 
+/// Where two cats can sit next to each other, `apart` to each side of it, as near to `x` as there is room.
+pub fn beside(ledges: &[Ledge], x: f32, size: f32, apart: f32) -> f32 {
+    let spot = |l: &Ledge| {
+        let (a, b) = l.room(size);
+        (b - a >= apart * 2.0).then(|| x.clamp(a + apart, b - apart))
+    };
+    ledges.iter().filter_map(spot).min_by(|a, b| (a - x).abs().total_cmp(&(b - x).abs())).unwrap_or(x)
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mood {
     Calm,
@@ -106,6 +115,8 @@ pub(crate) enum Step {
     Wait,
     /// Head down into a bowl.
     Eat(f32),
+    /// Sit down, look at the user and wave.
+    Wave(f32),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -176,6 +187,8 @@ pub struct Brain {
     pub(crate) in_scene: bool,
     /// Food or a game waits for it.
     pub(crate) wanted: bool,
+    /// It runs this much faster, after something quick.
+    pub(crate) hurry: f32,
     plan: VecDeque<Step>,
     /// Whether the first of the plan has begun, and how long ago.
     begun: Option<f32>,
@@ -226,6 +239,7 @@ impl Brain {
             on: None,
             in_scene: false,
             wanted: false,
+            hurry: 1.0,
             plan: VecDeque::new(),
             begun: None,
             flight: None,
@@ -363,6 +377,24 @@ impl Brain {
     }
     /// Come to the user and say hello.
     pub fn greet(&mut self, w: &World, x: f32) {
+        self.visit(w, x, [Step::Do("Meow", false), Step::Keep("TailWag", false, 2.5), Step::Do("HappyReaction", false)]);
+    }
+    /// Come and wave, long enough to be noticed.
+    pub fn beckon(&mut self, w: &World, x: f32) {
+        self.visit(w, x, [Step::Wave(9.0), Step::Do("Meow", false), Step::Wave(9.0), Step::Do("HappyReaction", false)]);
+    }
+    /// Come with bad news.
+    pub fn worry(&mut self, w: &World, x: f32) {
+        self.visit(w, x, [Step::Do("SurprisedReaction", false), Step::Do("HeadTilt", true), Step::Keep("Idle", true, 3.0), Step::Do("TailFlick", true)]);
+    }
+    /// Come with good news.
+    pub fn cheer(&mut self, w: &World, x: f32) {
+        self.visit(w, x, [Step::Do("HappyReaction", false), Step::Do("Play", false), Step::Do("HappyReaction", false), Step::Keep("TailWag", false, 2.5)]);
+    }
+    pub fn waving(&self) -> bool {
+        self.plan.iter().any(|s| matches!(s, Step::Wave(_)))
+    }
+    fn visit(&mut self, w: &World, x: f32, what: impl IntoIterator<Item = Step>) {
         if !self.ready() {
             return;
         }
@@ -372,7 +404,8 @@ impl Brain {
         let Some(to) = to else { return };
         self.script([]);
         self.run_to(w, to, x);
-        self.then([Step::Face(0.0), Step::Do("Meow", false), Step::Keep("TailWag", false, 2.5), Step::Do("HappyReaction", false)]);
+        self.then([Step::Face(0.0)]);
+        self.then(what);
     }
     pub(crate) fn being_petted(&self) -> bool {
         self.now == Now::Petted
@@ -712,6 +745,13 @@ impl Brain {
                 self.face(self.dir * ALONG, 7.0, dt);
                 done = t > secs;
             }
+            Step::Wave(secs) => {
+                self.want.sit = true;
+                self.want.wave = t < secs - 0.4;
+                self.idle_clip(m);
+                self.face(self.dir * 8.0, 7.0, dt);
+                done = t > secs;
+            }
             Step::Face(yaw) => {
                 let ok = self.face(self.dir * yaw.max(18.0), 9.0, dt);
                 self.idle_clip(m);
@@ -733,7 +773,7 @@ impl Brain {
                         self.rig.play(m, if self.dir > 0.0 { "TurnLeft" } else { "TurnRight" }, false, 1.6, 0.12);
                     }
                     if sees > 25.0 {
-                        let top = self.habits.speed * if run { 3.1 } else { 1.0 };
+                        let top = self.habits.speed * if run { 3.1 * self.hurry } else { 1.0 };
                         // Slower before it stops, but it does get there.
                         let near = (left.abs() / (s * if run { 0.9 } else { 0.35 })).clamp(0.25, 1.0);
                         self.speed = ease(self.speed, top * near, 7.0, dt);
@@ -822,7 +862,7 @@ impl Brain {
 
     /// Look at the pointer when it is near, and follow it with the head.
     fn look_at(&mut self, w: &World) {
-        if !matches!(self.now, Now::Rest | Now::Land) || self.asleep() || self.want.eat {
+        if !matches!(self.now, Now::Rest | Now::Land) || self.asleep() || self.want.eat || matches!(self.plan.front(), Some(Step::Wave(_))) {
             return;
         }
         let Some((cx, cy)) = w.toy.or(w.cursor.filter(|_| self.habits.cursor)) else { return };
@@ -861,7 +901,9 @@ impl Brain {
         if self.stroke.1 < 0.0 {
             self.stroke.0 = 0.0;
         }
-        let meal = self.plan.iter().any(|s| matches!(s, Step::Eat(_)));
+        let meal = self.plan.iter().any(|s| matches!(s, Step::Eat(_) | Step::Wave(_)));
+        // The laser is what they are after already.
+        let meal = meal || w.toy == w.cursor;
         if self.now != Now::Rest || self.asleep() || w.idle > 20.0 || meal {
             return;
         }
@@ -905,7 +947,7 @@ impl Brain {
 
     /// Something about the computer that a cat would notice.
     fn feel(&mut self, w: &World, dt: f32) {
-        if self.plan.iter().any(|p| matches!(p, Step::Leap(..))) {
+        if self.plan.iter().any(|p| matches!(p, Step::Leap(..) | Step::Wave(_))) {
             return;
         }
         // Nobody is here, so there is nothing to stay up for.

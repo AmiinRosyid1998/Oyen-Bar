@@ -12,7 +12,7 @@ fn main() {
     let m = Model::read(smooth_pet::GLB).expect("the model");
     let mesh = if a.get(3).is_some() { smooth_pet::mochi::mesh(&m) } else { smooth_pet::model::Mesh { verts: m.mesh.verts.clone(), tris: m.mesh.tris.clone() } }.fit(unit);
     let (w, h) = ((unit * 3.4) as usize, (unit * 2.7) as usize);
-    let (cols, rows) = (6, 4);
+    let (cols, rows) = (6, 5);
     let mut out = vec![[70u8, 84, 96]; w * h * cols * rows];
     let mut c = Canvas::default();
     let mut dice = || 0.5;
@@ -27,6 +27,7 @@ fn main() {
                 [46.0, 46.0, 46.0, 46.0, 38.0, 20.0][k],
                 [60, 48, 54, 50, 52, 60][k],
             ),
+            (4, k) => ("Idle", Want { sit: true, wave: true, ..Want::default() }, [8.0, 8.0, 8.0, 8.0, -8.0, -8.0][k], 60 + 4 * k as u32),
             (_, k) => (
                 "Sleep",
                 Want { curl: k != 4, closed: if k == 4 { 0.0 } else { 1.0 }, look: if k == 4 { (40.0, -20.0) } else { (0.0, 0.0) }, ..Want::default() },

@@ -110,6 +110,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.cfg.pet.ball {
                 v.push(i(g::BALL, tr("Throw the ball"), Act::PetBall));
             }
+            if st.cfg.pet.laser {
+                v.push(i(g::LASER, if st.laser { tr("Stop the laser") } else { tr("Laser pointer") }, Act::PetLaser));
+            }
             if !v.is_empty() {
                 v.push(None);
             }

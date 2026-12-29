@@ -7,15 +7,16 @@ use crate::jobs::{Link, Msg};
 use crate::overlay::{Overlay, Side};
 use smooth_compose::painter::{Align, TextStyle};
 use smooth_compose::{Gfx, Layer};
-use smooth_core::config::{Config, Edge, PetMood, PetPerformance};
+use smooth_core::config::{self, Config, Edge, PetMood, PetPerformance};
 use smooth_core::rect;
-use smooth_pet::brain::{Brain, Friend, Habits, Ledge, Mood, Pace, World, TALL};
+use smooth_core::usage::Turn;
+use smooth_pet::brain::{beside, Brain, Friend, Habits, Ledge, Mood, Pace, World, TALL};
 use smooth_pet::draw::{Canvas, View};
 use smooth_pet::duet::Duet;
 use smooth_pet::model::{Mesh, Model};
 use smooth_pet::sound::Sound;
 use smooth_pet::talk::{self, About};
-use smooth_pet::toys::{zed, Bowl, News, Picture, Toys};
+use smooth_pet::toys::{zed, Bowl, Laser, News, Picture, Toys};
 use smooth_platform::util;
 use smooth_platform::voice;
 use std::collections::HashMap;
@@ -171,6 +172,10 @@ struct Bubble {
     tail: f32,
 }
 const SAID: f32 = 4.6;
+/// How far the light of the laser reaches.
+const GLOW: f32 = 11.0;
+/// How long after its time a break is still worth a word, in minutes.
+const LATE: f32 = 10.0;
 /// Between two times they start to talk by themselves.
 const HUSH: f32 = 3600.0;
 
@@ -187,6 +192,7 @@ pub struct Pet {
     toys: Toys,
     /// Pictures of the ball and of the bowl, with what the bowl's shows and the window they are in.
     ball: Thing,
+    laser: Thing,
     bowl: Thing,
     /// Its near side, in front of the cats.
     brim: Thing,
@@ -200,6 +206,10 @@ pub struct Pet {
     fresh: f32,
     low: bool,
     speak_soon: bool,
+    /// Something about a limit that they have not told yet, and since when.
+    limit: Option<(String, Turn, Instant)>,
+    /// The last break they announced: the day, and the minute of it.
+    rested: Option<(i64, u16)>,
     dice: u64,
 }
 /// Mochi speaks this much higher.
@@ -277,6 +287,11 @@ pub fn quiet_now(p: &smooth_core::config::Pet, hour: f32) -> bool {
     p.quiet && if a <= b { (a..b).contains(&hour) } else { hour >= a || hour < b }
 }
 
+/// The break it is time for, if there is one.
+fn due(times: &[u16], hour: f32) -> Option<u16> {
+    times.iter().copied().find(|t| (0.0..LATE).contains(&(hour * 60.0 - *t as f32)))
+}
+
 /// The parts of the bar where there is room for a cat.
 fn ledges(s: &Overlay, bottom: bool, floor: bool, size: f32) -> Vec<Ledge> {
     let taken = s.in_the_way();
@@ -318,6 +333,7 @@ impl Pet {
             spoke: now,
             toys: Toys::new(seed()),
             ball: Thing::default(),
+            laser: Thing::default(),
             bowl: Thing::default(),
             brim: Thing::default(),
             filled: None,
@@ -329,6 +345,8 @@ impl Pet {
             fresh: 0.0,
             low: false,
             speak_soon: false,
+            limit: None,
+            rested: None,
             dice: seed() | 1,
         };
         p.settle(c);
@@ -353,6 +371,7 @@ impl Pet {
     fn off(&mut self) {
         self.cats.iter_mut().for_each(Cat::off);
         self.ball.off();
+        self.laser.off();
         self.no_bowl();
         if let Some(b) = &mut self.bubble {
             b.picture.off();
@@ -393,7 +412,7 @@ impl Pet {
     fn live(&mut self, w: &mut World, together: bool, often: f32, own: f32, dt: f32) {
         let about = |b: &Brain| Friend { x: b.x, on: b.on(), asleep: b.asleep() };
         for i in 0..self.cats.len() {
-            w.toy = self.toys.ball.map(|b| (b.x, b.y));
+            w.toy = self.toys.seen();
             w.friend = self.cats.get(1 - i.min(1)).map(|c| about(&c.brain));
             self.cats[i].brain.step(&self.model, w, dt);
         }
@@ -413,10 +432,50 @@ impl Pet {
             self.duet.interrupt(&mut a.brain, &mut b.brain);
         }
     }
-    fn word(&mut self, about: About, who: usize, name: &str, hour: f32, after: f32) {
+    fn word(&mut self, about: About, who: usize, name: &str, what: &str, hour: f32, after: f32) {
         if who < self.cats.len() {
-            let t = talk::line(about, who > 0, name, hour, util::speaks("id"), &mut self.dice);
+            let t = talk::line(about, who > 0, name, what, hour, util::speaks("id"), &mut self.dice);
             self.say.push_back((after, who, t));
+        }
+    }
+    /// Both come to where the user is.
+    fn gather(&mut self, w: &World, how: fn(&mut Brain, &World, f32)) {
+        self.call();
+        let x = w.cursor.map_or(self.cats[0].brain.x, |c| c.0);
+        let n = self.cats.len();
+        let apart = self.cats[0].brain.habits.size * 0.65;
+        let x = if n > 1 { beside(&w.ledges, x, apart / 0.65, apart) } else { x };
+        for (i, c) in self.cats.iter_mut().enumerate() {
+            how(&mut c.brain, w, if n > 1 { x + if i == 0 { -apart } else { apart } } else { x });
+        }
+        // One voice is enough for both.
+        self.speak_soon = true;
+    }
+    /// What the user asked to be told, whatever else they have said this hour.
+    fn remind(&mut self, w: &World, cfg: &config::Pet, name: &str) {
+        self.limit = self.limit.take().filter(|l| cfg.limits && l.2.elapsed() < Duration::from_secs(1800));
+        let busy = self.toys.bowl.is_some() || self.bubble.is_some() || !self.say.is_empty();
+        if self.fresh < 3.0 || w.idle > 60.0 || busy || self.cats.iter().any(|c| c.brain.held()) {
+            return;
+        }
+        let due = if cfg.rest { due(&config::times(&cfg.rest_at), w.hour) } else { None };
+        if let Some(t) = due.filter(|t| self.rested != Some((w.day, *t))) {
+            self.rested = Some((w.day, t));
+            (self.toys.ball, self.toys.laser) = (None, None);
+            let at = config::times_text(&[t]);
+            self.gather(w, Brain::beckon);
+            self.word(About::Break, 0, name, &at, w.hour, 1.2);
+            self.word(About::Break, 1, name, &at, w.hour, 0.4);
+            self.word(About::Leave, 0, name, &at, w.hour, 1.5);
+            self.word(About::Leave, 1, name, &at, w.hour, 0.4);
+        } else if let Some((what, turn, _)) = self.limit.take_if(|_| !self.toys.busy()) {
+            let (about, how): (_, fn(&mut Brain, &World, f32)) = match turn {
+                Turn::NearlyOut => (About::Limit, Brain::worry),
+                Turn::Fresh => (About::Fresh, Brain::cheer),
+            };
+            self.gather(w, how);
+            self.word(about, 0, name, &what, w.hour, 1.2);
+            self.word(about, 1, name, &what, w.hour, 0.4);
         }
     }
     /// Is there something to say? Only the first few words of an hour are theirs.
@@ -424,15 +483,15 @@ impl Pet {
         self.hush -= dt;
         self.fresh += dt;
         let news = self.toys.news();
+        self.remind(w, cfg, name);
         if !cfg.greet {
-            self.say.clear();
             self.away = false;
             return;
         }
         for n in news {
             match n {
-                News::Full(i) if self.say.is_empty() => self.word(About::Full, i, name, w.hour, 0.3),
-                News::Sulks(i) => self.word(About::Sulks, i, name, w.hour, 0.6),
+                News::Full(i) if self.say.is_empty() => self.word(About::Full, i, name, "", w.hour, 0.3),
+                News::Sulks(i) => self.word(About::Sulks, i, name, "", w.hour, 0.6),
                 _ => {}
             }
         }
@@ -461,23 +520,16 @@ impl Pet {
             return;
         };
         self.hush = HUSH;
-        self.call();
-        let x = w.cursor.map_or(self.cats[0].brain.x, |c| c.0);
-        let n = self.cats.len();
-        for (i, c) in self.cats.iter_mut().enumerate() {
-            let s = c.brain.habits.size;
-            c.brain.greet(w, if n > 1 { x + if i == 0 { -s * 0.65 } else { s * 0.65 } } else { x });
-        }
-        self.word(about, 0, name, w.hour, 1.6);
-        self.word(about, 1, name, w.hour, 0.5);
-        // One voice is enough for both.
-        self.speak_soon = true;
+        self.gather(w, Brain::greet);
+        self.word(about, 0, name, "", w.hour, 1.6);
+        self.word(about, 1, name, "", w.hour, 0.5);
     }
     /// What lies about, and what is said.
     fn props(&mut self, gfx: &Rc<Gfx>, s: &Overlay, dt: f32) -> Result<()> {
         if self.home != s.show {
             self.home = s.show;
             self.ball.off();
+            self.laser.off();
             self.no_bowl();
             if let Some(b) = &mut self.bubble {
                 b.picture.off();
@@ -517,6 +569,18 @@ impl Pet {
             }
             Some(_) => {}
             None => self.ball.off(),
+        }
+        match self.toys.laser.filter(|l| l.seen) {
+            Some(d) => {
+                let r = GLOW * k;
+                let half = ((r * 2.0).ceil() + 2.0) / 2.0;
+                let at = (d.x * k - half, d.y * k - half);
+                match self.laser.0.as_ref().filter(|l| !l.stale()) {
+                    Some(l) => l.visual.SetOffset(Vector3 { X: at.0, Y: at.1, Z: 0.0 })?,
+                    None => self.laser.show(gfx, s, &Laser::picture(r), at, 1.0)?,
+                }
+            }
+            None => self.laser.off(),
         }
 
         if self.bubble.is_none() {
@@ -644,6 +708,9 @@ impl App {
                 }
                 if !self.st.cfg.pet.food {
                     p.toys.bowl = None;
+                }
+                if !self.st.cfg.pet.laser {
+                    p.toys.laser = None;
                 }
                 // How loud it hums is said when it begins.
                 let who = p.humming.take();
@@ -834,7 +901,13 @@ impl App {
         }
         if p.props(&self.gfx, &self.screens[n], passed).is_err() {
             p.ball.off();
+            p.laser.off();
             p.no_bowl();
+        }
+        self.st.laser = p.toys.laser.is_some();
+        if self.st.laser {
+            // It has to keep up with the hand.
+            fps = 60.0;
         }
         if let Some(b) = &p.toys.ball {
             if b.moving() {
@@ -901,6 +974,26 @@ impl App {
             p.filled = None;
         }
     }
+    /// Switch the laser on, or off again.
+    pub fn pet_laser(&mut self) {
+        let Some(n) = self.pet_screen() else { return };
+        let world = self.pet_world(&self.screens[n]);
+        if let Some(p) = &mut self.pet {
+            if p.toys.laser.take().is_none() {
+                p.call();
+                let b = &p.cats[0].brain;
+                let (x, y) = world.cursor.unwrap_or((b.x, b.y));
+                p.toys.shine(x, y);
+            }
+            self.st.laser = p.toys.laser.is_some();
+        }
+    }
+    /// A limit is nearly used up, or back. They say so as soon as they can.
+    pub fn pet_limit(&mut self, name: &str, turn: Turn) {
+        if let Some(p) = self.pet.as_mut().filter(|_| self.st.cfg.pet.limits) {
+            p.limit = Some((name.into(), turn, Instant::now()));
+        }
+    }
     pub fn pet_throw(&mut self) {
         let size = self.st.cfg.pet.size;
         let Some(n) = self.pet_screen() else { return };
@@ -964,6 +1057,11 @@ mod tests {
         assert_eq!([0.5, 1.0, 4.9, 5.0].map(|h| quiet_now(&p, h)), [false, true, true, false]);
         p.quiet = false;
         assert!(!quiet_now(&p, 2.0));
+    }
+    #[test]
+    fn a_break_is_due_at_its_time_and_a_little_after() {
+        let t = [720, 930];
+        assert_eq!([11.99, 12.0, 12.1, 12.2, 15.5, 0.0].map(|h| due(&t, h)), [None, Some(720), Some(720), None, Some(930), None]);
     }
     #[test]
     fn harder_work_is_only_for_those_who_ask() {

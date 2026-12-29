@@ -21,6 +21,9 @@ struct Leg {
 const WALK: (f32, f32) = (0.40, 0.62);
 const RUN: (f32, f32) = (0.56, 0.42);
 
+/// The leg that waves.
+const WAVES: usize = 1;
+
 pub struct Rig {
     head: usize,
     eyes: [usize; 2],
@@ -49,6 +52,8 @@ pub struct Rig {
     pub run: f32,
     eat: f32,
     chew: f32,
+    wave: f32,
+    waved: f32,
     phase: f32,
     held: [f32; 4],
     look: (f32, f32),
@@ -65,6 +70,8 @@ pub struct Want {
     pub curl: bool,
     /// The head is in a bowl.
     pub eat: bool,
+    /// A paw goes up and says hello.
+    pub wave: bool,
     /// Units of the model it moves forward now.
     pub step: f32,
     pub walking: bool,
@@ -106,6 +113,8 @@ impl Rig {
             run: 0.0,
             eat: 0.0,
             chew: 0.0,
+            wave: 0.0,
+            waved: 0.0,
             phase: 0.0,
             held: [0.0; 4],
             look: (0.0, 0.0),
@@ -210,6 +219,8 @@ impl Rig {
         to(&mut self.curl, w.curl, 1.0);
         to(&mut self.eat, w.eat, 0.45);
         self.chew = (self.chew + dt * 2.6).rem_euclid(1.0);
+        to(&mut self.wave, w.wave, 0.4);
+        self.waved = (self.waved + dt * 1.5).rem_euclid(1.0);
         to(&mut self.gait, w.walking, 0.18);
         to(&mut self.run, w.running, 0.25);
         self.closed = ease(self.closed, w.closed, 7.0, dt);
@@ -240,6 +251,7 @@ impl Rig {
         let (sit, curl) = (smooth(self.sit) * (1.0 - smooth(self.curl)), smooth(self.curl));
         let (gait, run) = (smooth(self.gait), smooth(self.run));
         let eat = smooth(self.eat);
+        let wave = smooth(self.wave);
         // Some clips crouch by themselves, which would come on top.
         let low = sit.max(curl);
         for j in [self.root, self.body] {
@@ -309,7 +321,7 @@ impl Rig {
             }
             if sit > 0.0 {
                 let at = if leg.front { v3(hip.x * 0.8, 0.0, 0.42) } else { v3(hip.x * 1.25, 0.0, -0.22) };
-                self.reach(m, &mut p, n, at, sit * free * (1.0 - gait));
+                self.reach(m, &mut p, n, at, sit * free * (1.0 - gait) * if n == WAVES { 1.0 - wave } else { 1.0 });
             }
             if eat > 0.0 {
                 self.reach(m, &mut p, n, v3(hip.x * 1.1, 0.0, hip.z), eat * (1.0 - gait) * (1.0 - sit));
@@ -318,6 +330,14 @@ impl Rig {
                 let at = if leg.front { v3(hip.x * 0.75, 0.02, 1.02) } else { v3(hip.x * 1.3, 0.02, -0.20) };
                 self.reach(m, &mut p, n, at, curl * (1.0 - gait));
             }
+        }
+
+        if wave > 0.0 {
+            // Up beside the face, and from side to side.
+            let hip = m.joints[self.legs[WAVES].upper].at;
+            let side = hip.x.signum();
+            let swing = (self.waved * std::f32::consts::TAU).sin();
+            self.reach(m, &mut p, WAVES, v3(hip.x + side * (0.40 + 0.17 * swing), hip.y + 0.38 - 0.03 * swing.abs(), hip.z + 0.34), wave * (1.0 - gait));
         }
 
         // The tail lies on the ground, around the side that is seen.

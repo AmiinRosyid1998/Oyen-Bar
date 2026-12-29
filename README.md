@@ -24,15 +24,16 @@ pemakaian Claude serta Codex kamu selalu kelihatan.
 1. Unduh `Oyen-Bar-Setup.exe` dari [rilis terbaru](https://github.com/AmiinRosyid1998/Oyen-Bar/releases/latest), buka, lalu pilih *Yes*.
 2. Windows mungkin memperingatkan karena berkasnya belum ditandatangani: pilih *More info*, lalu *Run anyway*.
 3. Buka *Settings → AI limits* untuk menyambungkan Claude Code dan Codex.
-4. Klik kanan pada kucing untuk memberi makan atau melempar bola.
+4. Klik kanan pada kucing untuk memberi makan, melempar bola, atau menyalakan laser. Jam istirahat diatur di *Settings → Oyen & Mochi*.
 
 Untuk menghapusnya, buka *Installed apps* di Windows. Taskbar asli langsung kembali.
 
 ## The cats
 
 Oyen is orange, Mochi is a calico with a pink bow. They walk, jump between the islands, wash, nap and play together. Right-click
-one to give them food or throw the ball, click to greet, stroke to pet, or pick one up and put it elsewhere. They greet you by
-the name of your Windows account, which stays on your computer. All of it can be changed or switched off under *Settings → Oyen & Mochi*.
+one to give them food, throw the ball or switch on a laser pointer, click to greet, stroke to pet, or pick one up and put it elsewhere. They greet you by
+the name of your Windows account, which stays on your computer, tell you when an AI limit is nearly used up or back, and wave at you when it
+is time for a break, at the times you choose. All of it can be changed or switched off under *Settings → Oyen & Mochi*.
 
 ## What it does
 

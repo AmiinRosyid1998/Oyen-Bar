@@ -531,6 +531,12 @@ fn pet(l: &mut List) {
     l.toggle(tr("They greet you"), tr("By name, in a small bubble, at most once an hour"), p.greet, |c| c.pet.greet ^= true);
     l.toggle(tr("Food"), tr("Right-click a cat to feed them"), p.food, |c| c.pet.food ^= true);
     l.toggle(tr("Ball"), tr("Right-click a cat to throw it, or drag it"), p.ball, |c| c.pet.ball ^= true);
+    l.toggle(tr("Laser pointer"), tr("Right-click a cat to switch it on, then move the pointer"), p.laser, |c| c.pet.laser ^= true);
+    l.toggle(tr("Watch your AI limits"), tr("They tell you when one is nearly used up, and when it is back"), p.limits, |c| c.pet.limits ^= true);
+    l.toggle(tr("Break time"), tr("They look at you, wave and say so"), p.rest, |c| c.pet.rest ^= true);
+    if p.rest {
+        l.field(tr("Time of the break"), tr("Several are fine: 12:00, 15:30"), Field::Rest, "12:00");
+    }
     l.section(tr("Sound"));
     l.toggle(tr("Cat sounds"), "", p.sound, |c| c.pet.sound ^= true);
     if p.sound {

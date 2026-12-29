@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Oyen Bar: what they will notice, in plain words.
 
+## 1.3.0
+
+### New
+
+- Break time: set one or more times under Settings → Oyen & Mochi, and both cats come to you, look at you, wave and say that it is
+  time for a break.
+- A laser pointer: right-click a cat to switch it on, and they run after the red dot at your pointer. It goes out by itself when
+  you stop moving, or after a minute and a half.
+- The cats watch your AI limits. They tell you when one is nearly used up, and are happy when it is back.
+
 ## 1.2.0
 
 ### New

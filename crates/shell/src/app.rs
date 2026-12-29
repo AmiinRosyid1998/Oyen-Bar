@@ -835,6 +835,7 @@ impl App {
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Feed) => self.pet_feed(),
             Ev::Call(Call::Ball) => self.pet_throw(),
+            Ev::Call(Call::Laser) => self.pet_laser(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1761,7 +1762,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Rest, &c.pet.rest_at), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1999,7 +2000,14 @@ impl App {
                 }
             }
         }
-        if self.st.cfg.ai.warn && !self.quiet() {
+        if self.quiet() {
+            return;
+        }
+        // Bad news first: of several, the cats have only one to tell.
+        if let Some((name, t, _)) = news.iter().max_by_key(|n| n.1 == Turn::NearlyOut) {
+            self.pet_limit(name, *t);
+        }
+        if self.st.cfg.ai.warn {
             for (name, t, w) in news {
                 let what = crate::views::widgets::window_name(&w);
                 let limit = |used| crate::views::bar::limit(&self.st.cfg.ai, used);

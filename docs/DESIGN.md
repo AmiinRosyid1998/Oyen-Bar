@@ -314,10 +314,10 @@ the islands and the panels. This is the one exception to rule 2: while it is awa
 picture at a time, a few times when it sleeps, and not at all when the screen is off, in a game, or when it is switched off.
 Its outline is added to the region of the input window only while the pointer is near.
 
-Mochi (`mochi`) is the same model in another coat. `Duet` plays the scenes the two have together, `Toys` moves the ball and the
+Mochi (`mochi`) is the same model in another coat. `Duet` plays the scenes the two have together, `Toys` moves the ball, the dot of the laser and the
 bowl and sends the cats to them; only one of the two has the cats at a time, and what the user asks for ends a scene. `talk`
 holds their words, Indonesian or English after the region of the account. The letters over a sleeping cat are moved by the
-compositor. `oyen-bar --feed` and `oyen-bar --ball` do what the menu of a cat does.
+compositor. `oyen-bar --feed`, `--ball` and `--laser` do what the menu of a cat does.
 
 `cargo run --release -p smooth-pet --example moments out.png` draws its postures, `--example sheet` every clip,
 `--example together` and `--example toys` the two of them.

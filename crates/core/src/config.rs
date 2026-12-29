@@ -351,6 +351,13 @@ pub struct Pet {
     pub food: bool,
     /// There is a ball to throw, and they take it out themselves now and then.
     pub ball: bool,
+    /// A red dot at the pointer for them to run after.
+    pub laser: bool,
+    /// They say when a limit of an AI is nearly used up, and when it is back.
+    pub limits: bool,
+    /// They wave at these times of the day, as in `times`.
+    pub rest: bool,
+    pub rest_at: String,
     /// Hours of the day.
     pub quiet_from: u8,
     pub quiet_to: u8,
@@ -380,12 +387,43 @@ impl Default for Pet {
             greet: true,
             food: true,
             ball: true,
+            laser: true,
+            limits: true,
+            rest: false,
+            rest_at: "12:00".into(),
             quiet_from: 22,
             quiet_to: 7,
             hide_fullscreen: true,
         }
     }
 }
+/// Minutes since midnight from what somebody writes: “12:00, 15.30”, “9” or “3 pm”. What is no time is left out.
+pub fn times(s: &str) -> Vec<u16> {
+    let one = |t: &str| {
+        let t = t.trim().to_lowercase();
+        let (t, half) = match (t.strip_suffix("am"), t.strip_suffix("pm")) {
+            (Some(t), _) => (t, Some(0)),
+            (_, Some(t)) => (t, Some(12)),
+            _ => (t.as_str(), None),
+        };
+        let (h, m) = t.trim().split_once([':', '.']).unwrap_or((t.trim(), "0"));
+        let (h, m) = (h.parse::<u16>().ok()?, m.parse::<u16>().ok()?);
+        let h = match half {
+            Some(add) => (1..=12).contains(&h).then_some(h % 12 + add)?,
+            None => h,
+        };
+        (h < 24 && m < 60).then_some(h * 60 + m)
+    };
+    let mut v: Vec<u16> = s.split([',', ';']).filter_map(one).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+/// The same, written one way.
+pub fn times_text(v: &[u16]) -> String {
+    v.iter().map(|t| format!("{}:{:02}", t / 60, t % 60)).collect::<Vec<_>>().join(", ")
+}
+
 impl Pet {
     pub const SIZE: (f32, f32) = (44.0, 128.0);
     pub const SPEED: (f32, f32) = (18.0, 100.0);
@@ -597,6 +635,9 @@ mod tests {
         assert!(c.pet.enabled && c.pet.volume == 0.2 && (64.0..=80.0).contains(&c.pet.size));
         (c.pet.mood, c.pet.performance, c.pet.quiet, c.pet.size) = (PetMood::Playful, PetPerformance::Low, true, 90.0);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert_eq!(times_text(&times("15.30, 12:00;9, 3 pm, 12 AM,12, x, 25:00, 9:75, 13 pm")), "0:00, 9:00, 12:00, 15:00, 15:30");
+        assert_eq!(times(&times_text(&times("7:05"))), [425]);
+        assert!(times("").is_empty());
         let c = Config::parse("[pet]\nsize = 4000.0\nvolume = -3.0\nspeed = nan\nquiet_from = 77\nmood = \"angry\"\nenabled = false");
         assert_eq!((c.pet.size, c.pet.volume, c.pet.speed, c.pet.quiet_from, c.pet.mood, c.pet.enabled), (128.0, 0.0, 42.0, 23, PetMood::Normal, false));
     }

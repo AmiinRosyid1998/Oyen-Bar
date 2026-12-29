@@ -1,5 +1,5 @@
 //! A ball of wool and a bowl of food: how they move, how they look, and what the cats do about them.
-use crate::brain::{roll, Brain, Ledge, Step, World};
+use crate::brain::{beside, roll, Brain, Ledge, Step, World};
 use crate::math::*;
 use crate::sound::Sound;
 
@@ -202,12 +202,39 @@ pub fn zed(n: f32) -> Picture {
     })
 }
 
+/// The red dot of a laser pointer.
+#[derive(Clone, Copy, Debug)]
+pub struct Laser {
+    pub x: f32,
+    pub y: f32,
+    /// It is on this screen.
+    pub seen: bool,
+    left: f32,
+    still: f32,
+}
+impl Laser {
+    /// How long it stays on, and how long without a move.
+    const LASTS: (f32, f32) = (90.0, 12.0);
+    /// `r` in pixels: how far its light reaches.
+    pub fn picture(r: f32) -> Picture {
+        let n = (r * 2.0).ceil() as usize + 2;
+        let c = n as f32 / 2.0;
+        paint(n, n, |x, y| {
+            let d = (x - c).hypot(y - c) / r;
+            let glow = (1.0 - d).max(0.0).powi(2) * 0.75;
+            let white = (1.0 - d / 0.30).clamp(0.0, 1.0);
+            (d < 1.0).then_some([255.0, 24.0 + 215.0 * white, 40.0 + 200.0 * white, if d < 0.36 { 1.0 } else { glow }])
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Task {
     None,
     Ball {
         hit: bool,
     },
+    Laser,
     Eat,
     /// Offended, with its back to the bowl.
     Sulk,
@@ -223,6 +250,7 @@ pub enum News {
 pub struct Toys {
     pub ball: Option<Ball>,
     pub bowl: Option<Bowl>,
+    pub laser: Option<Laser>,
     task: [Task; 2],
     /// What each has had of this bowl, 0–1.
     got: [f32; 2],
@@ -248,17 +276,30 @@ fn stands(w: &World, x: f32) -> Option<Ledge> {
 
 impl Toys {
     pub fn new(seed: u64) -> Toys {
-        Toys { ball: None, bowl: None, task: [Task::None; 2], got: [0.0; 2], pause: [0.0; 2], called: [false; 2], dice: seed | 1, own: 240.0, hunger: 0.0, news: vec![] }
+        Toys { ball: None, bowl: None, laser: None, task: [Task::None; 2], got: [0.0; 2], pause: [0.0; 2], called: [false; 2], dice: seed | 1, own: 240.0, hunger: 0.0, news: vec![] }
     }
     pub fn busy(&self) -> bool {
-        self.ball.is_some() || self.bowl.is_some()
+        self.ball.is_some() || self.bowl.is_some() || self.laser.is_some()
     }
     pub fn news(&mut self) -> Vec<News> {
         std::mem::take(&mut self.news)
     }
 
+    /// Switch the laser on. It takes the place of the ball.
+    pub fn shine(&mut self, x: f32, y: f32) {
+        self.ball = None;
+        self.laser = Some(Laser { x, y, seen: true, left: Laser::LASTS.0, still: 0.0 });
+        self.called = [true; 2];
+        self.pause = [0.2, 0.5];
+    }
+    /// What there is to look at.
+    pub fn seen(&self) -> Option<(f32, f32)> {
+        self.laser.filter(|l| l.seen).map(|l| (l.x, l.y)).or(self.ball.map(|b| (b.x, b.y)))
+    }
+
     /// Throw a ball in from here.
     pub fn throw(&mut self, x: f32, y: f32, size: f32) {
+        self.laser = None;
         let side = if roll(&mut self.dice) < 0.5 { -1.0 } else { 1.0 };
         let vx = side * (180.0 + 260.0 * roll(&mut self.dice));
         self.ball = Some(Ball { x, y: y - size * 1.5, vx, vy: -260.0, r: size * 0.17, spin: 0.0, held: false, alpha: 0.0, high: size, fun: FUN.0 });
@@ -281,6 +322,7 @@ impl Toys {
     /// Put a full bowl down near `x`, with room for a cat on both sides if there is any. One that is there already is
     /// filled again where it stands: somebody may have its head in it.
     pub fn feed(&mut self, w: &World, x: f32, size: f32, cats: usize) -> bool {
+        self.laser = None;
         if let Some(b) = self.bowl.as_mut().filter(|b| stands(w, b.x).is_some()) {
             (b.food, b.age, b.done, b.greedy) = (1.0, 0.0, 0.0, false);
             (self.got, self.called) = ([0.0; 2], [true; 2]);
@@ -302,15 +344,18 @@ impl Toys {
         self.pause.iter_mut().for_each(|p| *p -= dt);
         for (i, _) in cats.iter().enumerate().take(2).filter(|(_, c)| !c.in_scene) {
             // Finished, or something else has hold of it.
-            if matches!(self.task[i], Task::Ball { .. }) {
-                self.pause[i] = 0.3 + 1.2 * roll(&mut self.dice);
+            match self.task[i] {
+                Task::Ball { .. } => self.pause[i] = 0.3 + 1.2 * roll(&mut self.dice),
+                Task::Laser => self.pause[i] = 0.1 + 0.4 * roll(&mut self.dice),
+                _ => {}
             }
             self.task[i] = Task::None;
         }
+        self.follow(w, dt);
         if let Some(mut b) = self.ball {
             b.step(w, dt);
             self.ball = (b.alpha > 0.0 || b.fun > 0.0).then_some(b);
-        } else if self.bowl.is_none() && alone && w.idle < 60.0 {
+        } else if self.bowl.is_none() && self.laser.is_none() && alone && w.idle < 60.0 {
             self.own -= dt * often;
             if self.own <= 0.0 && often > 0.0 && cats.iter().any(|c| c.free()) {
                 self.own = 420.0 + 480.0 * roll(&mut self.dice);
@@ -324,9 +369,12 @@ impl Toys {
         self.serve(cats, w, dt);
         // With something to do here they do not think of anything else.
         let game = self.bowl.is_none() && self.ball.is_some_and(|b| !b.held && b.fun > 0.0);
-        let place = self.bowl.filter(|b| b.done <= 3.5).map(|b| b.x).or(self.ball.map(|b| b.x)).and_then(|x| under(w, x));
+        let light = self.laser.filter(|l| l.seen && self.bowl.is_none());
+        let game = game || light.is_some();
+        let place = self.bowl.filter(|b| b.done <= 3.5).map(|b| b.x).or(light.map(|l| l.x)).or(self.ball.map(|b| b.x)).and_then(|x| under(w, x));
         for (i, c) in cats.iter_mut().enumerate().take(2) {
             let can = c.habits.may_jump || place.is_some_and(|l| c.on() == Some(l.id));
+            c.hurry = if light.is_some() { 1.8 } else { 1.0 };
             c.wanted = can && (game || self.bowl.is_some_and(|b| b.done <= 0.0) && self.got[i] < 1.0);
         }
         // Nobody eats from a bowl that is gone, or somewhere else.
@@ -339,6 +387,7 @@ impl Toys {
                 *t = Task::None;
             }
         }
+        self.hunt(cats, w);
         if self.bowl.is_none() && self.ball.is_some_and(|b| !b.held && b.fun > 0.0) {
             self.play(cats, w);
         } else {
@@ -347,6 +396,72 @@ impl Toys {
                 c.script([]);
                 c.in_scene = false;
                 *t = Task::None;
+            }
+        }
+    }
+
+    /// The dot is where the pointer is, until it is put away or forgotten.
+    fn follow(&mut self, w: &World, dt: f32) {
+        let Some(mut l) = self.laser else { return };
+        let to = w.cursor;
+        l.still = if to.is_none_or(|c| (c.0 - l.x).hypot(c.1 - l.y) < 1.0) { l.still + dt } else { 0.0 };
+        l.left -= dt;
+        l.seen = to.is_some();
+        (l.x, l.y) = to.unwrap_or((l.x, l.y));
+        self.laser = Some(l).filter(|l| l.left > 0.0 && l.still < Laser::LASTS.1);
+    }
+    fn hunt(&mut self, cats: &mut [&mut Brain], w: &World) {
+        let light = self.laser.filter(|l| l.seen && self.bowl.is_none());
+        let Some((d, l)) = light.and_then(|d| Some((d, under(w, d.x)?))) else {
+            for (t, c) in self.task.iter_mut().zip(cats.iter_mut()).filter(|(t, _)| **t == Task::Laser) {
+                // Where did it go?
+                c.script([Step::Do("LookAround", false)]);
+                c.in_scene = false;
+                *t = Task::None;
+            }
+            return;
+        };
+        let n = cats.len().min(2);
+        // Each has a side of its own, so they do not stand in one another.
+        let left = if n > 1 && cats[0].x > cats[1].x { 1 } else { 0 };
+        for i in 0..n {
+            let c = &mut *cats[i];
+            let s = c.habits.size;
+            let side = match n {
+                1 => (c.x - d.x).signum(),
+                _ if i == left => -1.0,
+                _ => 1.0,
+            };
+            let mid = if n > 1 { beside(&[l], d.x, s, s * 0.6) } else { d.x };
+            let x = l.keep(mid + side * s * 0.6, s);
+            let here = c.on() == Some(l.id);
+            match self.task[i] {
+                Task::Laser if c.waits() => {
+                    let to = if c.x < d.x { 1.0 } else { -1.0 };
+                    if !here {
+                        c.script([]);
+                        c.in_scene = false;
+                    } else if (c.x - x).abs() > s * 0.35 {
+                        c.script([Step::Go(x, true, "Run"), Step::Wait]);
+                    } else if l.y - d.y < s * 1.9 {
+                        // Got it! Or not.
+                        let clip = if roll(&mut self.dice) < 0.7 { "PawSwipe" } else { "Play" };
+                        c.script([Step::Turn(to), Step::Do(clip, false), Step::Wait]);
+                        c.say(Sound::Chirp, false);
+                    } else {
+                        // Too high. It can only stare.
+                        c.script([Step::Turn(to), Step::Keep("TailWag", true, 0.9), Step::Wait]);
+                    }
+                }
+                Task::Laser if here => c.aim(x),
+                Task::None if self.pause[i] <= 0.0 && (here || c.habits.may_jump) && (c.free() || self.called[i] && c.can_come()) => {
+                    self.called[i] = false;
+                    self.task[i] = Task::Laser;
+                    c.script([]);
+                    c.run_to(w, l, x);
+                    c.then([Step::Wait]);
+                }
+                _ => {}
             }
         }
     }
@@ -529,6 +644,76 @@ mod tests {
             assert!(hits >= 4, "only {hits} hits");
             assert!(t.ball.is_none());
             assert!(!a.in_scene && !b.in_scene, "they still wait for it");
+        }
+    }
+
+    #[test]
+    fn they_run_after_the_laser_and_forget_it_when_it_is_off() {
+        let (m, mut w) = (Model::read(crate::GLB).unwrap(), row());
+        for seed in 1..6 {
+            let (mut a, mut b) = two(&m);
+            let mut t = Toys::new(seed);
+            for _ in 0..90 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            t.shine(600.0, 900.0);
+            let mut near = [0; 2];
+            for i in 0..30 * 60 {
+                // From end to end and back, staying for a while.
+                let at = [400.0, 1300.0, 950.0, 260.0][i / 240 % 4];
+                w.cursor = Some((at + (i % 7) as f32, 940.0));
+                w.toy = t.seen();
+                pass(&m, &mut t, &mut a, &mut b, &w);
+                for (n, c) in near.iter_mut().zip([&a, &b]) {
+                    *n += ((c.x - at).abs() < 110.0) as u32;
+                }
+            }
+            assert!(near.iter().all(|n| *n > 500), "{seed}: only near it for {near:?} pictures");
+            // The hand rests, and it goes out.
+            for _ in 0..30 * 16 {
+                w.toy = t.seen();
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            assert!(t.laser.is_none() && !t.task.contains(&Task::Laser) && !a.in_scene && !b.in_scene);
+            w.cursor = None;
+            w.toy = None;
+        }
+    }
+
+    #[test]
+    fn two_sit_side_by_side_even_at_the_edge() {
+        let w = row();
+        let on = |x: f32| w.ledges.iter().position(|l| x >= l.l && x <= l.r);
+        for x in [-50.0, 0.0, 210.0, 317.0, 485.0, 900.0, 1500.0, 1900.0] {
+            let at = beside(&w.ledges, x, 72.0, 47.0);
+            assert!(on(at - 47.0).is_some() && on(at - 47.0) == on(at + 47.0), "{x}: {at}");
+        }
+        assert_eq!(beside(&w.ledges, 900.0, 72.0, 47.0), 900.0);
+        assert_eq!(beside(&[], 9.0, 72.0, 47.0), 9.0);
+    }
+
+    #[test]
+    fn both_wave_when_they_are_told_to() {
+        let (m, mut w) = (Model::read(crate::GLB).unwrap(), row());
+        w.cursor = Some((900.0, 960.0));
+        w.cpu = 1.0;
+        for _ in 0..3 {
+            let (mut a, mut b) = two(&m);
+            let mut t = Toys::new(2);
+            for _ in 0..90 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            a.beckon(&w, 850.0);
+            b.beckon(&w, 950.0);
+            for _ in 0..30 * 10 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+                assert!(a.waving() && b.waving(), "something else came between");
+            }
+            assert!((a.x - 850.0).abs() < 5.0 && (b.x - 950.0).abs() < 5.0);
+            for _ in 0..30 * 25 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            assert!(!a.waving() && !b.waving());
         }
     }
 

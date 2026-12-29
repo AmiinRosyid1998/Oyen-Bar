@@ -117,6 +117,8 @@ pub enum Field {
     /// A file or address with limits.
     Limits,
     Name,
+    /// When the cats say that it is time for a break.
+    Rest,
     Font,
     Filter,
     /// The search in what was copied.
@@ -249,6 +251,7 @@ pub enum Act {
     PetSound,
     PetFeed,
     PetBall,
+    PetLaser,
     Update,
     ColorPicker,
     Quit,
@@ -434,6 +437,8 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    /// The laser of the cats is on.
+    pub laser: bool,
 
     // The interface itself.
     pub tab: Tab,
@@ -519,6 +524,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            laser: false,
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
