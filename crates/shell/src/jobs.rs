@@ -405,53 +405,62 @@ pub fn agents(link: &Link) {
         link.send(Msg::Agents(rows.map(|r| smooth_core::agents::agents(&r))));
     });
 }
-/// Reads the limits the tools left on this computer, and whatever else the settings name.
-pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
+/// Reads the limits the tools left on this computer, and whatever else the settings name. Then, if that is wanted,
+/// Claude Code and Codex are asked, unless they were in the last `age` seconds.
+pub fn limits(link: &Link, cfg: &smooth_core::config::Ai, age: Option<i64>) {
     let (link, cfg) = (link.clone(), cfg.clone());
     thread("limits", move || {
-        let f = claude_file();
-        let app = claude_app_file();
-        let claude = app.is_some();
-        let mut all = vec![];
-        if cfg.claude {
-            all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
-            all.extend(app.and_then(claude_app));
-        }
-        let home = cfg.codex.then(codex_home).flatten();
-        let codex_since = home.as_ref().and_then(|p| age(&p.join("auth.json")));
-        if let Some(home) = &home {
-            all.extend(codex(home.join("sessions"), codex_since));
-        }
-        let files = t3_files();
-        let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
-        // It reads all accounts together, so one that stayed behind was removed there.
-        let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
-        t3.retain(|p| p.seen > newest - 86400);
-        let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, own: vec![] };
-        if cfg.t3 {
-            all.extend(t3);
-        }
-        for s in &cfg.sources {
-            let own = match s.starts_with("https://") {
-                true => usage::own(&fetched(s), s, os::util::now()),
-                false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
-            };
-            found.own.push(own.len());
-            all.extend(own);
-        }
-        all = usage::merge(all);
-        // Claude and Codex first, accounts of one service together.
-        let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
-        all.sort_by_key(|p| match p.id.as_str() {
-            "claude" => 0,
-            "codex" => 1,
-            _ => 2 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
-        });
-        // A slow custom source may have kept this worker alive across an account switch.
-        if home.as_ref().and_then(|p| age(&p.join("auth.json"))) == codex_since {
-            link.send(Msg::Limits(all, found));
+        read_limits(&link, &cfg);
+        if age.is_some_and(|a| cfg.live && (cfg.claude || cfg.codex) && crate::ask::ask(cfg.claude, cfg.codex, a)) {
+            read_limits(&link, &cfg);
         }
     });
+}
+fn read_limits(link: &Link, cfg: &smooth_core::config::Ai) {
+    let f = claude_file();
+    let app = claude_app_file();
+    let claude = app.is_some();
+    let mut all = vec![];
+    if cfg.claude {
+        all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
+        all.extend(crate::ask::claude_kept().and_then(|f| usage::claude_kept(&std::fs::read_to_string(f).ok()?)));
+        all.extend(app.and_then(claude_app));
+    }
+    let home = cfg.codex.then(codex_home).flatten();
+    let codex_since = home.as_ref().and_then(|p| age(&p.join("auth.json")));
+    if let Some(home) = &home {
+        all.extend(codex(home.join("sessions"), codex_since));
+        all.extend(crate::ask::codex_said(codex_since).filter(|_| cfg.live));
+    }
+    let files = t3_files();
+    let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
+    // It reads all accounts together, so one that stayed behind was removed there.
+    let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
+    t3.retain(|p| p.seen > newest - 86400);
+    let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, own: vec![] };
+    if cfg.t3 {
+        all.extend(t3);
+    }
+    for s in &cfg.sources {
+        let own = match s.starts_with("https://") {
+            true => usage::own(&fetched(s), s, os::util::now()),
+            false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
+        };
+        found.own.push(own.len());
+        all.extend(own);
+    }
+    all = usage::merge(all);
+    // Claude and Codex first, accounts of one service together.
+    let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
+    all.sort_by_key(|p| match p.id.as_str() {
+        "claude" => 0,
+        "codex" => 1,
+        _ => 2 + maker.iter().position(|m| *m == p.maker).unwrap_or(0),
+    });
+    // A slow custom source may have kept this worker alive across an account switch.
+    if home.as_ref().and_then(|p| age(&p.join("auth.json"))) == codex_since {
+        link.send(Msg::Limits(all, found));
+    }
 }
 /// A page, asked for at most every five minutes.
 fn fetched(url: &str) -> String {

@@ -91,7 +91,7 @@ pub fn topics(w: &What) -> u32 {
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
-        What::Update => UPDATE | VIEW,
+        What::Update => UPDATE | VIEW | ICONS,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
         What::Weather => WEATHER,

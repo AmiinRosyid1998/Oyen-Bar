@@ -293,6 +293,8 @@ pub struct Ai {
     /// Read what the Claude app and Claude Code tell.
     pub claude: bool,
     pub codex: bool,
+    /// Have Claude Code and Codex look the limits up now and then, instead of only reading what they left.
+    pub live: bool,
     /// Files and https addresses with numbers of one's own.
     pub sources: Vec<String>,
     pub number: Number,
@@ -489,7 +491,7 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: true, claude: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
+        Self { t3: true, claude: true, codex: true, live: false, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
     }
 }
 impl Ai {

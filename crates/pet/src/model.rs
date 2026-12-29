@@ -66,6 +66,44 @@ pub struct Mesh {
     pub tris: Vec<[u32; 3]>,
 }
 
+impl Mesh {
+    /// The same for a picture with `unit` pixels for one unit of the model: points too close to be told apart in it are made one.
+    /// The face keeps more of them than the fur. What differs in colour, or looks another way, stays apart.
+    pub fn fit(&self, unit: f32) -> Mesh {
+        let mut seen: HashMap<_, u32> = HashMap::new();
+        let (mut verts, mut count): (Vec<Vert>, Vec<f32>) = (vec![], vec![]);
+        let place = |v: V3, k: f32| [v.x, v.y, v.z].map(|x| (x * k).floor() as i32);
+        let new: Vec<u32> = self
+            .verts
+            .iter()
+            .map(|v| {
+                let key = (place(v.p, unit / if v.coat { 2.6 } else { 1.2 }), place(v.color, 5.0), place(v.n, 1.0), v.joints[0], v.eye);
+                let i = *seen.entry(key).or_insert_with(|| {
+                    verts.push(Vert { p: v3(0.0, 0.0, 0.0), n: v3(0.0, 0.0, 0.0), color: v3(0.0, 0.0, 0.0), ..*v });
+                    count.push(0.0);
+                    (verts.len() - 1) as u32
+                });
+                let w = &mut verts[i as usize];
+                (w.p, w.n, w.color) = (w.p + v.p, w.n + v.n, w.color + v.color);
+                count[i as usize] += 1.0;
+                i
+            })
+            .collect();
+        for (v, n) in verts.iter_mut().zip(count) {
+            (v.p, v.n, v.color) = (v.p * (1.0 / n), v.n.unit(), v.color * (1.0 / n));
+        }
+        let mut tris: Vec<[u32; 3]> = self.tris.iter().map(|t| t.map(|i| new[i as usize])).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).collect();
+        // Several may have become the same.
+        for t in &mut tris {
+            let first = (0..3).min_by_key(|i| t[*i]).unwrap_or(0);
+            t.rotate_left(first);
+        }
+        tris.sort_unstable();
+        tris.dedup();
+        Mesh { verts, tris }
+    }
+}
+
 #[derive(Debug)]
 pub struct Model {
     pub joints: Vec<Joint>,
@@ -304,4 +342,24 @@ fn thin(to: &mut Mesh, verts: &[Vert], tris: &[u32], cell: f32) {
         (v.p, v.n, v.color) = (v.p * (1.0 / n), v.n.unit(), v.color * (1.0 / n));
     }
     to.tris.extend(tris.as_chunks::<3>().0.iter().map(|t| [new[t[0] as usize], new[t[1] as usize], new[t[2] as usize]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_small_picture_needs_fewer_points() {
+        let m = Model::read(crate::GLB).unwrap();
+        for body in [&m.mesh, &crate::mochi::mesh(&m)] {
+            let (small, large) = (body.fit(27.0), body.fit(400.0));
+            assert!(small.tris.len() * 3 < body.tris.len() * 2 && small.verts.len() < large.verts.len());
+            for x in [&small, &large] {
+                assert!(x.tris.iter().flatten().all(|i| (*i as usize) < x.verts.len()));
+                assert!(x.verts.iter().all(|v| v.p.len().is_finite() && (v.n.len() - 1.0).abs() < 0.01));
+            }
+            // It is as big as before.
+            let high = |x: &Mesh| x.verts.iter().map(|v| v.p.y).fold(f32::MIN, f32::max);
+            assert!((high(&small) - high(body)).abs() < 0.06);
+        }
+    }
 }

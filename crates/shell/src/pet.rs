@@ -55,8 +55,10 @@ pub struct Finger {
 /// One of them.
 struct Cat {
     brain: Brain,
-    /// Its own coat; Oyen has the one in the model.
-    coat: Option<Mesh>,
+    /// It has a coat of its own; Oyen has the one in the model.
+    mochi: bool,
+    /// The body, as fine as its size on the screen asks for, and that size.
+    mesh: Option<(f32, Mesh)>,
     canvas: Canvas,
     layer: Option<Layer>,
     /// The window its picture is in.
@@ -341,9 +343,8 @@ impl Pet {
         }
         while self.cats.len() < n {
             let mochi = !self.cats.is_empty();
-            let coat = mochi.then(|| smooth_pet::mochi::mesh(&self.model));
             let brain = Brain::new(&self.model, habits(c, mochi), seed() ^ (mochi as u64) << 33);
-            self.cats.push(Cat { brain, coat, canvas: Canvas::default(), layer: None, home: 0, drawn: Instant::now(), solid: vec![], zzz: None });
+            self.cats.push(Cat { brain, mochi, mesh: None, canvas: Canvas::default(), layer: None, home: 0, drawn: Instant::now(), solid: vec![], zzz: None });
         }
         for (i, cat) in self.cats.iter_mut().enumerate() {
             cat.brain.habits = habits(c, i > 0);
@@ -614,7 +615,10 @@ impl Cat {
             settle: look.settle,
             closed: look.closed,
         };
-        self.canvas.draw(m, self.coat.as_ref().unwrap_or(&m.mesh), &look.pose, &v);
+        if self.mesh.as_ref().is_none_or(|x| x.0 != unit) {
+            self.mesh = Some((unit, if self.mochi { smooth_pet::mochi::mesh(m).fit(unit) } else { m.mesh.fit(unit) }));
+        }
+        self.canvas.draw(m, &self.mesh.as_ref().unwrap().1, &look.pose, &v);
         let c = &self.canvas;
         let l = self.layer.as_ref().unwrap();
         l.paint(c.w as f32, c.h as f32, 1.0, |p| p.raw(c.w as u32, c.h as u32, &c.px))?;
@@ -785,6 +789,10 @@ impl App {
         let quiet = !cfg.sound || quiet_now(&cfg, world.hour);
         if std::mem::take(&mut p.speak_soon) && !quiet {
             p.speak(false, Sound::Happy, &cfg);
+        }
+        // They are quickly read again, and silent most of the time.
+        if p.humming.is_none() && p.spoke.elapsed() > Duration::from_secs(60) {
+            p.clips = HashMap::new();
         }
         let hand = matches!(self.grab, Grab::Pet(_));
         for i in 0..p.cats.len() {

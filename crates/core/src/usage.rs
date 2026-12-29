@@ -113,6 +113,9 @@ pub fn merge(all: Vec<Plan>) -> Vec<Plan> {
                     let same = old.windows.iter().find(|x| x.label == w.label && x.length == w.length && x.resets_at > o.seen);
                     w.resets_at = same.map_or(0, |x| x.resets_at);
                 }
+                // Not every source tells the limits of single models.
+                let kept: Vec<_> = old.windows.into_iter().filter(|x| !x.label.is_empty() && x.resets_at > o.seen && !o.windows.iter().any(|w| w.label == x.label)).collect();
+                o.windows.extend(kept);
             }
             None => out.push(p),
         }
@@ -162,6 +165,52 @@ pub fn claude(json: &str, seen: i64) -> Option<Plan> {
     };
     let windows: Vec<_> = [win("five_hour", 5 * 3600), win("seven_day", 7 * DAY)].into_iter().flatten().collect();
     (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
+}
+
+/// The answer Claude Code itself last got about the limits, which it keeps among its settings in `.claude.json`.
+pub fn claude_kept(json: &str) -> Option<Plan> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let kept = v.get("cachedUsageUtilization")?;
+    // Somebody else may have signed in since.
+    let (whose, now) = (kept.get("accountUuid").and_then(Value::as_str), v.pointer("/oauthAccount/accountUuid").and_then(Value::as_str));
+    if whose.is_some() && now.is_some() && whose != now {
+        return None;
+    }
+    let seen = kept.get("fetchedAtMs").and_then(moment)?;
+    let all = kept.get("utilization")?;
+    let resets = |w: &Value| w.get("resets_at").and_then(moment).unwrap_or(0);
+    let win = |k: &str, length: i64| {
+        let w = all.get(k)?;
+        Some(Window { label: String::new(), used: num(w, &["utilization"])? as f32, resets_at: resets(w), length })
+    };
+    let mut windows: Vec<_> = [win("five_hour", 5 * 3600), win("seven_day", 7 * DAY)].into_iter().flatten().collect();
+    for w in all.get("limits").and_then(Value::as_array).into_iter().flatten().filter(|w| w.get("group").is_some_and(|g| g == "weekly")) {
+        let model = w.pointer("/scope/model/display_name").and_then(Value::as_str).filter(|m| !m.is_empty());
+        if let (Some(label), Some(used)) = (model, num(w, &["percent"])) {
+            windows.push(Window { label: label.into(), used: used as f32, resets_at: resets(w), length: 7 * DAY });
+        }
+    }
+    (!windows.is_empty()).then(|| Plan { id: "claude".into(), name: "Claude".into(), maker: "Claude".into(), windows, seen, spare: 0 })
+}
+
+/// What `codex app-server` answers when it is asked for the limits of the account.
+pub fn codex_answer(json: &str, seen: i64) -> Option<Plan> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let limits = v.pointer("/result/rateLimitsByLimitId/codex").or_else(|| v.pointer("/result/rateLimits"))?;
+    let win = |k: &str, or: i64| {
+        let w = limits.get(k)?;
+        let long = num(w, &["windowDurationMins"]).map_or(or, |m| length(Some(m)));
+        Some(Window { label: String::new(), used: num(w, &["usedPercent"])? as f32, resets_at: w.get("resetsAt").and_then(moment).unwrap_or(0), length: long })
+    };
+    let windows: Vec<_> = [win("primary", 5 * 3600), win("secondary", 7 * DAY)].into_iter().flatten().collect();
+    (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
+}
+
+/// Did asking Claude Code cost anything? It should not: `/usage` is answered without a model. A version that
+/// does not know the command would take it for a question. Whatever cannot be read counts as a cost.
+pub fn was_free(json: &str) -> bool {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    v.get("num_turns").and_then(Value::as_u64) == Some(0) && num(&v, &["total_cost_usd"]) == Some(0.0)
 }
 
 /// Session files arrive in descending modification order. A later write can be
@@ -310,6 +359,42 @@ mod tests {
         assert_eq!(p.windows, [win(34.0, 1000, 18000), win(58.5, 2000, 7 * DAY)]);
         assert_eq!(claude(r#"{"rate_limits":{}}"#, 0), None);
         assert_eq!(claude("nope", 0), None);
+    }
+    #[test]
+    fn reads_what_claude_code_keeps() {
+        let json = r#"{"oauthAccount":{"accountUuid":"a"},"cachedUsageUtilization":{"fetchedAtMs":200000000000,"accountUuid":"a","utilization":{
+            "five_hour":{"utilization":0,"resets_at":null},"seven_day":{"utilization":24,"resets_at":"1976-05-05T00:00:00+00:00"},"seven_day_opus":null,
+            "limits":[{"group":"weekly","percent":24,"scope":null},{"group":"weekly","percent":3,"resets_at":"1976-05-05T00:00:00+00:00","scope":{"model":{"display_name":"Fable"}}}]}}}"#;
+        let p = claude_kept(json).unwrap();
+        let end = 200_102_400;
+        let model = Window { label: "Fable".into(), used: 3.0, resets_at: end, length: 7 * DAY };
+        assert_eq!((p.id.as_str(), p.seen), ("claude", 200_000_000));
+        assert_eq!(p.windows, [win(0.0, 0, 18000), win(24.0, end, 7 * DAY), model.clone()]);
+        assert_eq!(claude_kept(&json.replacen("\"a\"", "\"b\"", 1)), None, "of another account");
+        for bad in ["", "{}", r#"{"cachedUsageUtilization":null}"#, r#"{"cachedUsageUtilization":{"fetchedAtMs":1,"utilization":null}}"#] {
+            assert_eq!(claude_kept(bad), None, "{bad}");
+        }
+        let line = claude(r#"{"rate_limits":{"seven_day":{"used_percentage":25,"resets_at":200102400}}}"#, 200_000_100).unwrap();
+        for all in [vec![line.clone(), p.clone()], vec![p, line]] {
+            assert_eq!(merge(all)[0].windows, [win(25.0, end, 7 * DAY), model.clone()], "a status line does not know the models");
+        }
+    }
+    #[test]
+    fn reads_the_answer_of_codex() {
+        let json = r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":7,"windowDurationMins":300,"resetsAt":900},"secondary":{"usedPercent":0,"windowDurationMins":10080,"resetsAt":null}}}}"#;
+        let p = codex_answer(json, 5).unwrap();
+        assert_eq!((p.id.as_str(), p.seen), ("codex", 5));
+        assert_eq!(p.windows, [win(7.0, 900, 18000), win(0.0, 0, 7 * DAY)]);
+        for bad in ["", r#"{"id":2,"error":{"message":"no"}}"#, r#"{"result":{"rateLimits":{"primary":null}}}"#] {
+            assert_eq!(codex_answer(bad, 5), None, "{bad}");
+        }
+    }
+    #[test]
+    fn notices_when_asking_costs_something() {
+        assert!(was_free(r#"{"num_turns":0,"total_cost_usd":0}"#));
+        for paid in [r#"{"num_turns":1,"total_cost_usd":0.18}"#, r#"{"num_turns":0,"total_cost_usd":0.01}"#, "{}", ""] {
+            assert!(!was_free(paid), "{paid}");
+        }
     }
     const APP: &str = r#"{"version":2,"samples":[{"t":100000000,"org":"a","u":{"fh":9,"sd":28}},{"t":101000000,"org":"a","u":{"fh":12,"sd":28}},{"t":99000000,"u":{}}]}"#;
     #[test]

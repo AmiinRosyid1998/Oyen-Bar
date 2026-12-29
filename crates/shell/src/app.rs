@@ -363,6 +363,8 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
+        // Much of what the start needs is not needed again.
+        a.later(Tick::Trim, 20_000);
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
@@ -690,7 +692,10 @@ impl App {
                 }
             }
             Tick::Limits => {
-                jobs::limits(&self.link, &self.st.cfg.ai);
+                // Somebody who looks at them wants to know now; otherwise a few minutes do no harm, and nobody there needs none.
+                let open = self.panel() == Some(&What::Widget(Island::Ai));
+                let there = self.visible && !self.game && util::idle_seconds() < 600;
+                jobs::limits(&self.link, &self.st.cfg.ai, there.then_some(if open { 50 } else { 290 }));
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {

@@ -383,13 +383,15 @@ pub mod session {
     }
 }
 
-/// Hand memory that was freed, but kept at hand by the heaps, back to the system.
+/// Hand memory that was freed, but kept at hand by the heaps, back to the system, and let go of what was only
+/// needed once, at the start or by a panel. What is still in use comes back by itself at the next touch.
 pub fn give_back() {
     use windows::Win32::System::Memory::*;
     use windows::Win32::System::SystemServices::*;
     let how = HEAP_OPTIMIZE_RESOURCES_INFORMATION { Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, Flags: 0 };
     unsafe {
         let _ = HeapSetInformation(None, HeapOptimizeResources, Some(&how as *const _ as _), size_of_val(&how));
+        let _ = windows::Win32::System::Threading::SetProcessWorkingSetSize(windows::Win32::System::Threading::GetCurrentProcess(), usize::MAX, usize::MAX);
     }
 }
 

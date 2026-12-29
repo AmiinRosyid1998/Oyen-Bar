@@ -10,7 +10,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let unit: f32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(80.0);
     let m = Model::read(smooth_pet::GLB).expect("the model");
-    let mochi = smooth_pet::mochi::mesh(&m);
+    let mesh = if a.get(3).is_some() { smooth_pet::mochi::mesh(&m) } else { smooth_pet::model::Mesh { verts: m.mesh.verts.clone(), tris: m.mesh.tris.clone() } }.fit(unit);
     let (w, h) = ((unit * 3.4) as usize, (unit * 2.7) as usize);
     let (cols, rows) = (6, 4);
     let mut out = vec![[70u8, 84, 96]; w * h * cols * rows];
@@ -41,7 +41,7 @@ fn main() {
             }
         }
         let v = View { unit, w, h, foot: (w as f32 / 2.0, h as f32 - unit * 0.35), yaw, roll: 0.0, shadow: Some(0.0), fine: 2, settle: true, closed: r.lids() };
-        c.draw(&m, if a.get(3).is_some() { &mochi } else { &m.mesh }, &r.pose(&m, &want), &v);
+        c.draw(&m, &mesh, &r.pose(&m, &want), &v);
         sheet::put(&mut out, w * cols, i % cols * w, i / cols * h, &c);
     }
     std::fs::write(&a[1], sheet::png(w * cols, h * rows, &out)).unwrap();

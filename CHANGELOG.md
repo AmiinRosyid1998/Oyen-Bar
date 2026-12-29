@@ -3,6 +3,20 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Oyen Bar: what they will notice, in plain words.
 
+## 1.1.0
+
+### New
+
+- The limits of Claude and Codex can stay up to date by themselves, also when you use Claude Code in VS Code. Turn on "Always up to
+  date" under Settings → AI limits.
+- The limits of single Claude models are shown in the panel.
+
+### Better
+
+- Drawing the cats takes less than half the work it did, and they move as smoothly as before.
+- Oyen Bar gives back memory it needed only for the start or for a panel that is closed.
+- Oyen is the logo in the settings, the welcome and the notifications of Oyen Bar.
+
 ## 1.0.0
 
 The first version of Oyen Bar, made from Smooth 0.6.0.

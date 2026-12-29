@@ -211,7 +211,11 @@ The parser accepts any bytes without panicking.
 
 ## Limits and faces
 
-Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
+Plan limits are read from what the tools leave on the computer. Those files are only as new as the last use, and Claude Code in VS Code
+never runs the status line, so with *Always up to date* `shell/ask.rs` has the tools look: `claude -p "/usage"`, which is answered without a model
+and leaves the numbers in `.claude.json`, and `account/rateLimits/read` of `codex app-server`. That happens every five minutes, every minute while the panel is
+open, and not in a game or when nobody is there. They sign in by themselves. Neither `/usage` in this form nor that file is documented, so an answer that cost
+something ends the asking until the next start. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
 `~/.t3/caches` (only the limits; the rest of those files is left alone), the sessions Codex writes down, what Claude Code hands to its status
 line, the history the Claude app keeps of its percentages (without when they start over; that is taken from another reading if one knows), and files or addresses in a format of our own. The same account from two sources is one account, with the newer numbers. An
 account T3 Code has not refreshed for a day longer than the others is a leftover and is not shown. Numbers, bars and rings say what is left, unless the settings ask for what is used.
@@ -302,7 +306,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
 `crates/pet` knows nothing of Windows. `Model` reads `assets/Oyen.glb`, `Rig` blends its clips and adds what they
 cannot know (feet that stay put, a head that follows the pointer, sitting, sleeping), `Brain` decides, `Canvas` draws. It is
 drawn in software, like the rest of the interface: a hardware device costs more memory than the whole program, and the cat
-is seventy pixels high.
+is seventy pixels high. `Mesh::fit` leaves out the points nobody could tell apart at the size it is drawn in; `--example speed` says what a picture costs.
 
 `shell/src/pet.rs` gives it the tops of the islands as ledges, minus what an open panel covers, and puts its picture between
 the islands and the panels. This is the one exception to rule 2: while it is awake it is drawn 10 to 30 times a second, asked for one
