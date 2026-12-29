@@ -7,7 +7,8 @@ those who use Oyen Bar: what they will notice, in plain words.
 
 ### New
 
-- Made to run on Windows 10 too, from version 2004. It has not been tried on a real Windows 10 yet, so tell us what is wrong there.
+- Made to run on Windows 10 too, from version 2004. It starts and gives the taskbar back on Windows
+  Server 2022, which is much like it, but has not been tried on Windows 10 itself yet, so tell us what is wrong there.
   Live glass needs Windows 11; on Windows 10 the glass shows your wallpaper instead.
 - On a Windows that is too old, Oyen Bar says so instead of failing without a word.
 

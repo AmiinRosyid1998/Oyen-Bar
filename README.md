@@ -148,8 +148,9 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Oyen Bar`; `config.toml` can be edited by hand. They are only deleted if you say so.
 
-Needs Windows 11, or Windows 10 version 2004 or newer, on x64. So far it has run on one build of Windows, 26300. What is different on
-Windows 10 has only been tried by imitating it there, not on a real one.
+Needs Windows 11, or Windows 10 version 2004 or newer, on x64. It is used on Windows 11
+build 26300. For Windows 10 it is tested automatically on Windows Server 2022, which has a similar taskbar; it has not been tried on
+Windows 10 itself yet.
 
 **Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
 it. Oyen Bar is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
