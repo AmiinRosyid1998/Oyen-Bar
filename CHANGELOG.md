@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Oyen Bar: what they will notice, in plain words.
 
+## 1.2.0
+
+### New
+
+- Made to run on Windows 10 too, from version 2004. It has not been tried on a real Windows 10 yet, so tell us what is wrong there.
+  Live glass needs Windows 11; on Windows 10 the glass shows your wallpaper instead.
+- On a Windows that is too old, Oyen Bar says so instead of failing without a word.
+
+### Better
+
+- Oyen Bar no longer needs the Visual C++ runtime, which a fresh Windows often does not have.
+
 ## 1.1.0
 
 ### New

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt="Oyen, an orange cat"></p>
 <h1 align="center">Oyen Bar</h1>
-<p align="center">A taskbar for Windows 11 with two cats living on it, and your Claude and Codex limits always in sight.</p>
+<p align="center">A taskbar for Windows 11 and 10 with two cats living on it, and your Claude and Codex limits always in sight.</p>
 <p align="center"><a href="https://github.com/AmiinRosyid1998/Oyen-Bar/releases/latest">Download</a> · <a href="CHANGELOG.md">What is new</a> · <a href="#bahasa-indonesia">Bahasa Indonesia</a></p>
 
 ![Oyen and Mochi](docs/images/cats.png)
@@ -18,7 +18,7 @@ report problems with Oyen Bar here, not there.
 
 ## Bahasa Indonesia
 
-Oyen Bar menggantikan taskbar Windows 11. Ada dua kucing, Oyen dan Mochi, yang jalan-jalan, main, dan tidur di atasnya, dan
+Oyen Bar menggantikan taskbar Windows 11 dan 10. Ada dua kucing, Oyen dan Mochi, yang jalan-jalan, main, dan tidur di atasnya, dan
 pemakaian Claude serta Codex kamu selalu kelihatan.
 
 1. Unduh `Oyen-Bar-Setup.exe` dari [rilis terbaru](https://github.com/AmiinRosyid1998/Oyen-Bar/releases/latest), buka, lalu pilih *Yes*.
@@ -148,7 +148,8 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Oyen Bar`; `config.toml` can be edited by hand. They are only deleted if you say so.
 
-Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
+Needs Windows 11, or Windows 10 version 2004 or newer, on x64. So far it has run on one build of Windows, 26300. What is different on
+Windows 10 has only been tried by imitating it there, not on a real one.
 
 **Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
 it. Oyen Bar is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place

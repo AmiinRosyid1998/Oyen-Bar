@@ -1,0 +1,30 @@
+name: windows-10
+# Windows Server 2022 has the taskbar of Windows 10. This starts the real thing on it.
+on:
+  push:
+    branches: [windows-10]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo build --profile fast --locked -p smooth-shell
+      - run: .github\windows10.ps1
+        shell: pwsh
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-10
+          path: out

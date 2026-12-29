@@ -499,24 +499,35 @@ pub fn listed_game(exe: &str) -> bool {
 
 /// What Explorer puts its own surfaces in: the bubbles for volume and brightness, but also Alt+Tab and Task View.
 const ISLAND: &str = "XamlExplorerHostIslandWindow";
+/// The bubble of Windows 10.
+const OLD_BUBBLE: &str = "NativeHWNDHost";
+fn holds_bubbles(h: HWND) -> bool {
+    match class(h).as_str() {
+        ISLAND => true,
+        // Dialogs of Explorer are made of the same, but they have a title bar.
+        OLD_BUBBLE => unsafe { GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 != WS_CAPTION.0 && FindWindowExW(Some(h), None, w!("DirectUIHWND"), None).is_ok() },
+        _ => false,
+    }
+}
 /// Small enough for a bubble. The others cover the screen, or most of it.
-fn bubble_size(r: RECT, screen: RECT) -> bool {
+/// The one of Windows 10 is 140 high, a good part of a small screen.
+fn bubble_size(r: RECT, screen: RECT, old: bool) -> bool {
     let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
     let ((w, h), (sw, sh)) = (size(r), size(screen));
-    w > 0 && h > 0 && w * 3 < sw && h * 6 < sh
+    w > 0 && h > 0 && w * 3 < sw && h * if old { 3 } else { 6 } < sh
 }
 fn is_bubble(h: HWND) -> bool {
     unsafe {
         let mut r = RECT::default();
         let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        GetWindowRect(h, &mut r).is_ok() && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() && bubble_size(r, m.rcMonitor)
+        GetWindowRect(h, &mut r).is_ok() && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() && bubble_size(r, m.rcMonitor, class(h) == OLD_BUBBLE)
     }
 }
 /// Hide it, if it is still what it was. Explorer shows it again by itself the next time, whether we are there or not.
 pub fn hide_bubble(h: isize) {
     let h = hwnd(h);
     unsafe {
-        if IsWindowVisible(h).as_bool() && class(h) == ISLAND && is_bubble(h) {
+        if IsWindowVisible(h).as_bool() && holds_bubbles(h) && is_bubble(h) {
             // Not waiting: if Explorer hangs, the bar must not hang with it.
             let _ = ShowWindowAsync(h, SW_HIDE);
         }
@@ -573,7 +584,7 @@ pub fn watch(post: Post<Change>) {
             EVENT_OBJECT_SHOW => {
                 match class(h).as_str() {
                     "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
-                    ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
+                    ISLAND | OLD_BUBBLE if holds_bubbles(h) && is_bubble(h) => return tell(Change::Bubble(id(h))),
                     _ => return,
                 }
                 // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
@@ -702,10 +713,12 @@ mod tests {
     #[test]
     fn a_bubble_is_small() {
         let screen = RECT { left: 1920, top: 0, right: 3840, bottom: 1080 };
-        assert!(bubble_size(RECT { left: 2734, top: 960, right: 3026, bottom: 1037 }, screen));
-        assert!(!bubble_size(screen, screen), "Task View");
-        assert!(!bubble_size(RECT { left: 2200, top: 300, right: 3500, bottom: 700 }, screen), "Alt+Tab");
-        assert!(!bubble_size(RECT::default(), screen));
+        assert!(bubble_size(RECT { left: 2734, top: 960, right: 3026, bottom: 1037 }, screen, false));
+        assert!(!bubble_size(screen, screen, false), "Task View");
+        assert!(!bubble_size(RECT { left: 2200, top: 300, right: 3500, bottom: 700 }, screen, false), "Alt+Tab");
+        assert!(!bubble_size(RECT::default(), screen, false));
+        let (small, old) = (RECT { left: 0, top: 0, right: 1366, bottom: 768 }, RECT { left: 50, top: 60, right: 405, bottom: 200 });
+        assert!(bubble_size(old, small, true) && !bubble_size(small, small, true), "Windows 10");
     }
     #[test]
     fn click_through_and_overlay_styles() {

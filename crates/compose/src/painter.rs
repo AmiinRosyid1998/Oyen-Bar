@@ -6,6 +6,7 @@ use smooth_shapes::{rect, Rect};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -15,6 +16,25 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 const ICONS: &str = "Segoe Fluent Icons";
 const ICONS_FALLBACK: &str = "Segoe MDL2 Assets";
+/// Since Windows 11: one drawing for small sizes, one for large ones.
+const TEXTS: (&str, &str) = ("Segoe UI Variable Text", "Segoe UI Variable Display");
+const TEXTS_FALLBACK: &str = "Segoe UI";
+/// Glyphs that came late, and older ones that say about the same.
+const OLDER: [(char, char); 11] = [
+    ('\u{EEA0}', '\u{E9D9}'),
+    ('\u{F08C}', '\u{E708}'),
+    ('\u{F0E3}', '\u{E77F}'),
+    ('\u{F272}', '\u{E708}'),
+    ('\u{F384}', '\u{E783}'),
+    ('\u{F3B1}', '\u{E748}'),
+    ('\u{F5B0}', '\u{E768}'),
+    ('\u{F8AC}', '\u{E892}'),
+    ('\u{F8AD}', '\u{E893}'),
+    ('\u{F8AE}', '\u{E769}'),
+    ('\u{EF3C}', '\u{E790}'),
+];
+/// Do as if the typefaces of Windows 11 were not there, to see what Windows 10 shows. Before anything is drawn.
+pub static OLD_FONTS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
@@ -47,6 +67,8 @@ pub struct Shared {
     /// Figures of equal width, so clocks and percentages do not wobble.
     tabular: IDWriteTypography,
     widths: RefCell<Widths>,
+    /// Which glyph is drawn for one that was asked for.
+    glyphs: RefCell<HashMap<char, char>>,
     /// Texts that did not fit where they were drawn, once somebody asked for them.
     cut: RefCell<Option<std::collections::BTreeSet<String>>>,
 }
@@ -61,22 +83,48 @@ impl Shared {
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let tabular = dwrite.CreateTypography()?;
             tabular.AddFontFeature(DWRITE_FONT_FEATURE { nameTag: DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, parameter: 1 })?;
-            Ok(Self {
+            let made = Self {
                 dwrite,
                 tabular,
                 widths: Default::default(),
+                glyphs: Default::default(),
                 cut: Default::default(),
                 formats: Default::default(),
-                family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
+                family: Default::default(),
                 locale: Default::default(),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
-            })
+            };
+            *made.family.borrow_mut() = made.system_family();
+            Ok(made)
+        }
+    }
+    fn system_family(&self) -> (HSTRING, HSTRING) {
+        let (small, large) = if self.has_family(TEXTS.0) { TEXTS } else { (TEXTS_FALLBACK, TEXTS_FALLBACK) };
+        (small.into(), large.into())
+    }
+    /// The glyph itself, or an older one where the icons of this Windows do not have it.
+    fn glyph(&self, c: char) -> char {
+        *self.glyphs.borrow_mut().entry(c).or_insert_with(|| {
+            let icons = if self.has_family(ICONS) { ICONS } else { ICONS_FALLBACK };
+            let old = OLDER.iter().find(|o| o.0 == c).map(|o| o.1);
+            old.filter(|_| self.has_glyph(icons, c) == Some(false)).unwrap_or(c)
+        })
+    }
+    fn has_glyph(&self, family: &str, c: char) -> Option<bool> {
+        unsafe {
+            let mut all = None;
+            self.dwrite.GetSystemFontCollection(&mut all, false).ok()?;
+            let all = all?;
+            let (mut i, mut ok) = (0, BOOL(0));
+            all.FindFamilyName(&HSTRING::from(family), &mut i, &mut ok).ok()?;
+            let font = all.GetFontFamily(i).ok().filter(|_| ok.as_bool())?.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL).ok()?;
+            Some(font.HasCharacter(c as u32).ok()?.as_bool())
         }
     }
     /// Empty name: the system's own typeface.
     pub fn set_family(&self, name: &str) {
         let sys = name.is_empty() || !self.has_family(name);
-        *self.family.borrow_mut() = if sys { ("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into()) } else { (name.into(), name.into()) };
+        *self.family.borrow_mut() = if sys { self.system_family() } else { (name.into(), name.into()) };
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
     }
@@ -93,6 +141,9 @@ impl Shared {
         }
     }
     pub fn has_family(&self, name: &str) -> bool {
+        if OLD_FONTS.load(Relaxed) && [ICONS, TEXTS.0, TEXTS.1].contains(&name) {
+            return false;
+        }
         unsafe {
             let mut c = None;
             let (mut i, mut ok) = (0, BOOL(0));
@@ -387,7 +438,7 @@ impl<'a> Painter<'a> {
             let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };
             let mut buf = [0u16; 2];
             let grow = a.inset(-size, -size);
-            self.dc.DrawText(glyph.encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+            self.dc.DrawText(self.gfx.shared.glyph(glyph).encode_utf16(&mut buf), &f, &r(grow), &b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
     }
     fn upload(&self, b: &Bitmap) -> Option<ID2D1Bitmap1> {

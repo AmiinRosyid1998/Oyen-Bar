@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RUSTFLAGS: -Dwarnings
+  # This takes the place of what .cargo/config.toml says, so it has to say it too.
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
   check:

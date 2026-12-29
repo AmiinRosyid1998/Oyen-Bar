@@ -59,6 +59,12 @@ fn main() {
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
+    if !util::win11() {
+        smooth_compose::painter::OLD_FONTS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if matches!(first, "" | "--try" | "--install") && util::build().is_some_and(|b| b < util::OLDEST) {
+        return end(Err(install::too_old()));
+    }
     match first {
         "" if std::env::current_exe().is_ok_and(|p| install::is_setup(&p)) => end(install::setup()),
         "" | "--try" => run(first == "--try"),

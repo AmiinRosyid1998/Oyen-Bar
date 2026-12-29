@@ -293,6 +293,7 @@ Every file is written next to the old one and then swapped in, so a power cut le
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`.
 - `OYEN_HOME` is the data folder. Two copies with different folders can run at once.
 - `OYEN_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `OYEN_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
+- `OYEN_WINDOWS=10` does as if this were the last Windows 10: its typefaces, its icons and no live glass. The rest is still the Windows it runs on.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
 
 ## Left out on purpose

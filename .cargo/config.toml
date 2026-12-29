@@ -1,0 +1,3 @@
+# No other files are needed that way: a fresh Windows 10 does not have the C++ runtime.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
