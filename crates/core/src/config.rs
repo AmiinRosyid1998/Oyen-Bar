@@ -358,6 +358,11 @@ pub struct Pet {
     /// They wave at these times of the day, as in `times`.
     pub rest: bool,
     pub rest_at: String,
+    /// The same when it is time to go home.
+    pub home: bool,
+    pub home_at: String,
+    /// They grow to a good part of the screen when they say so.
+    pub grow: bool,
     /// Hours of the day.
     pub quiet_from: u8,
     pub quiet_to: u8,
@@ -391,6 +396,9 @@ impl Default for Pet {
             limits: true,
             rest: false,
             rest_at: "12:00".into(),
+            home: false,
+            home_at: "17:00".into(),
+            grow: true,
             quiet_from: 22,
             quiet_to: 7,
             hide_fullscreen: true,

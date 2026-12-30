@@ -6,7 +6,10 @@ use std::time::Instant;
 
 fn main() {
     let size: f32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(72.0);
-    let m = Model::read(smooth_pet::GLB).expect("the model");
+    let mut m = Model::read(smooth_pet::GLB).expect("the model");
+    if size > 200.0 {
+        m.mesh = Model::fine(smooth_pet::GLB).expect("the model");
+    }
     let want = Want { sit: true, ..Want::default() };
     let mut r = Rig::new(&m);
     let unit = size / 1.9;

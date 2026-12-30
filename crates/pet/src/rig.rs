@@ -61,6 +61,10 @@ pub struct Rig {
     next: [f32; 3],
     going: [f32; 3],
     breath: f32,
+    /// Degrees each ear is bent back, outwards and to the left, and how fast that changes.
+    bent: [[(f32, f32); 3]; 2],
+    /// How the head was turned in the clip.
+    nod: Quat,
 }
 
 /// What is wanted of it in this moment.
@@ -121,6 +125,8 @@ impl Rig {
             next: [2.0, 4.0, 6.0],
             going: [1.0; 3],
             breath: 0.0,
+            bent: [[(0.0, 0.0); 3]; 2],
+            nod: m.rest[j("Head")].r,
         }
     }
 
@@ -241,7 +247,47 @@ impl Rig {
             self.next[i] -= dt;
             if self.next[i] <= 0.0 {
                 self.going[i] = 0.0;
-                self.next[i] = [2.0, 5.0, 4.0][i] + dice() * [3.5, 9.0, 8.0][i];
+                let d = dice();
+                self.next[i] = [2.0, 3.0, 4.0][i] + d * [3.5, 6.0, 8.0][i];
+                if i == 1 {
+                    // One of them, as if there was a fly.
+                    let ear = &mut self.bent[(d * 16.0) as usize % 2];
+                    (ear[0].1, ear[1].1) = (ear[0].1 + 260.0, ear[1].1 + 340.0);
+                }
+            }
+        }
+        self.bend_ears(m, w, dt);
+    }
+
+    /// Ears say how a cat feels, and swing after the head because they are soft.
+    fn bend_ears(&mut self, m: &Model, w: &Want, dt: f32) {
+        let clip = &m.clips[self.clip];
+        let now = clip.turned(self.part, self.head);
+        let was = std::mem::replace(&mut self.nod, now);
+        let d = was.back() * now;
+        let went = m.joints[self.head].turned.turn(d.v * (2.0 * d.w.signum() / dt.max(0.005))) * (1.0 - self.fade);
+        let looks = ((w.look.0 - self.look.0) * 0.12, (w.look.1 - self.look.1) * 0.12);
+        let lag = |x: f32, more: f32| (x * 7.0 + more).clamp(-20.0, 20.0);
+
+        let (gait, run, curl, wave) = (smooth(self.gait), smooth(self.run), smooth(self.curl), smooth(self.wave));
+        let tau = std::f32::consts::TAU;
+        let (step, breath, hand) = ((self.phase * tau * 2.0).sin(), (self.breath * tau).sin(), (self.waved * tau).sin());
+        let glad = matches!(clip.name.as_str(), "PettingReaction" | "Purr" | "HappyReaction" | "Groom" | "LickPaw" | "Yawn" | "Stretch") as u8 as f32;
+        let keen = matches!(clip.name.as_str(), "CuriousReaction" | "Sniff" | "HeadTilt" | "LookAround" | "Meow" | "PawSwipe" | "Play") as u8 as f32;
+        let back = 2.0 * breath + gait * (3.0 * step + run * (15.0 + 5.0 * step)) + 9.0 * glad - 7.0 * keen + 10.0 * curl + 7.0 * smooth(self.eat) - wave * (3.0 + 5.0 * hand);
+        let out = 5.0 + 1.5 * breath + 9.0 * glad - 3.0 * keen + 13.0 * curl + 6.0 * smooth(self.eat);
+        for (n, ear) in self.bent.iter_mut().enumerate() {
+            let side = if n == 0 { 1.0 } else { -1.0 };
+            let to = [back + lag(went.x, looks.1), out + side * (lag(went.z, 0.0) + 8.0 * wave * hand), self.look.0 * 0.25 - lag(went.y, looks.0)];
+            // No two ears are the same, so they do not swing as one.
+            let hard = if n == 0 { 420.0 } else { 340.0 };
+            let parts = (dt * 90.0).ceil().clamp(1.0, 30.0);
+            let dt = (dt / parts).min(1.0 / 60.0);
+            for _ in 0..parts as u32 {
+                for ((at, speed), to) in ear.iter_mut().zip(to) {
+                    *speed += ((to - *at) * hard - *speed * 13.0) * dt;
+                    *at = (*at + *speed * dt).clamp(-32.0, 38.0);
+                }
             }
         }
     }
@@ -263,6 +309,11 @@ impl Rig {
             }
         };
 
+        for ((j, ear), side) in self.ears.iter().zip(&self.bent).zip([1.0, -1.0]) {
+            Self::turn(m, &mut p, *j, Y, ear[2].0);
+            Self::turn(m, &mut p, *j, Z, -side * ear[1].0);
+            Self::turn(m, &mut p, *j, X, -ear[0].0);
+        }
         // An ear and the tail move by themselves now and then, even in its sleep.
         let bump = |x: f32| (x.clamp(0.0, 1.0) * std::f32::consts::PI).sin();
         if self.going[1] < 1.0 {
@@ -397,6 +448,30 @@ mod tests {
             }
             assert!(down > 400);
         }
+    }
+
+    #[test]
+    fn ears_are_soft_and_never_torn() {
+        let m = Model::read(crate::GLB).unwrap();
+        for clip in ["Idle", "Run", "HappyReaction", "Sleep", "LookAround"] {
+            let mut r = Rig::new(&m);
+            r.play(&m, clip, true, 1.0, 0.2);
+            let w = Want { running: clip == "Run", walking: clip == "Run", curl: clip == "Sleep", ..Want::default() };
+            let (mut low, mut high) = ([f32::MAX; 2], [f32::MIN; 2]);
+            for i in 0..30 * 20 {
+                r.step(&m, &w, if i % 100 == 99 { 0.4 } else { 1.0 / 30.0 }, &mut || (i % 7) as f32 / 7.0);
+                for n in 0..2 {
+                    assert!(r.bent[n].iter().all(|b| b.0.is_finite() && b.0.abs() <= 38.0));
+                    (low[n], high[n]) = (low[n].min(r.bent[n][1].0), high[n].max(r.bent[n][1].0));
+                }
+            }
+            assert!((0..2).all(|n| high[n] - low[n] > 3.0), "{clip}: {low:?} {high:?}");
+        }
+        let foot = m.mesh.verts.iter().filter(|v| is_ear(&m, v.joints[0]) && v.p.y < 1.47);
+        assert!(foot.clone().count() > 0 && foot.into_iter().all(|v| v.weights[0] == 0.0));
+    }
+    fn is_ear(m: &Model, j: u8) -> bool {
+        m.joints[j as usize].name.starts_with("Ear")
     }
 
     #[test]

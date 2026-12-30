@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Oyen Bar: what they will notice, in plain words.
 
+## 1.4.0
+
+### New
+
+- Oyen Bar speaks Indonesian: choose Bahasa Indonesia under Settings → General.
+- The cats speak the language you have chosen, all 17 of them.
+- Going home: besides the breaks, set the time at which your working day ends, and the cats tell you.
+- When it is time for a break or to go home, both cats grow to almost half of the screen, look at you and wave. A click makes them small again.
+  This can be switched off, and *Show* in the settings lets you see it at once.
+
+### Better
+
+- The cats also come when they are in the middle of a game or a jump at the time of a break.
+- Their ears are soft: they bend, swing after the head, lie back when a cat runs and hang when it is happy or asleep. They also
+  grow out of the head, where they looked torn off at the lower corner.
+
 ## 1.3.0
 
 ### New

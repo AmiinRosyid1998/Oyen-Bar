@@ -44,6 +44,7 @@ impl App {
             Act::PetFeed => self.pet_feed(),
             Act::PetBall => self.pet_throw(),
             Act::PetLaser => self.pet_laser(),
+            Act::PetWave => self.pet_wave(),
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
@@ -612,7 +613,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Rest | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Rest | Field::Leave | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -621,10 +622,10 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
-            Field::Rest => {
+            Field::Rest | Field::Leave => {
                 let t = config::times_text(&config::times(&t));
                 self.st.drafts.insert(f, TextBox::new(&t));
-                self.set(|c| c.pet.rest_at = t)
+                self.set(|c| if f == Field::Rest { c.pet.rest_at = t } else { c.pet.home_at = t })
             }
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {

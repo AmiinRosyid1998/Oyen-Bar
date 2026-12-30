@@ -31,6 +31,8 @@ use windows_numerics::Vector3;
 pub enum PetMsg {
     /// The model has been read.
     Here(Box<Model>),
+    /// The body with all its points, for a large cat.
+    Fine(Box<Mesh>),
     /// Time for the next picture.
     Beat,
 }
@@ -61,6 +63,10 @@ struct Cat {
     /// The body, as fine as its size on the screen asks for, and that size.
     mesh: Option<(f32, Mesh)>,
     canvas: Canvas,
+    /// What the canvas is to show next.
+    frame: Option<Frame>,
+    /// Where it stands on the screen and how high it is there, which is not where it lives when it has grown.
+    seen: (f32, f32),
     layer: Option<Layer>,
     /// The window its picture is in.
     home: isize,
@@ -69,6 +75,35 @@ struct Cat {
     solid: Vec<(i32, i32, i32, i32)>,
     zzz: Option<Zzz>,
 }
+
+/// How well the cats are drawn.
+struct Detail<'a> {
+    /// Rays for a point, in each direction.
+    fine: usize,
+    /// The tallest picture of a cat. A larger one is stretched.
+    most: f32,
+    body: &'a Mesh,
+}
+
+/// A picture that is to be drawn, and where it goes: its corner, how much it is enlarged, how clear it is.
+struct Frame {
+    pose: smooth_pet::model::Pose,
+    view: View,
+    at: (f32, f32),
+    zoom: f32,
+    alpha: f32,
+}
+/// How far a cat has grown, 0–1, and how high and where it is then.
+#[derive(Clone, Copy)]
+struct Large {
+    part: f32,
+    size: f32,
+    x: f32,
+}
+/// Of the height of the screen.
+const LARGE: f32 = 0.40;
+/// Higher pictures than this are enlarged by the compositor. Less when the computer is busy.
+const DRAWN: (f32, f32) = (340.0, 260.0);
 
 /// The ball in a hand, and how fast that goes.
 pub struct Throw {
@@ -170,6 +205,8 @@ struct Bubble {
     picture: Thing,
     /// Where its tail was painted.
     tail: f32,
+    /// How many times as large as usual.
+    f: f32,
 }
 const SAID: f32 = 4.6;
 /// How far the light of the laser reaches.
@@ -206,10 +243,20 @@ pub struct Pet {
     fresh: f32,
     low: bool,
     speak_soon: bool,
+    /// The language in the settings.
+    chosen: String,
     /// Something about a limit that they have not told yet, and since when.
     limit: Option<(String, Turn, Instant)>,
-    /// The last break they announced: the day, and the minute of it.
-    rested: Option<(i64, u16)>,
+    /// What they have announced today: the day, the minute, and whether it was the time to go home.
+    told: Vec<(i64, u16, bool)>,
+    /// What they say once they are there: whether it is time to go home, and the time.
+    calling: Option<(bool, String)>,
+    /// They are there and wave, and how far they have grown, 0–1.
+    there: bool,
+    grown: f32,
+    /// What a large cat is drawn from, while there is one.
+    fine: Option<Box<Mesh>>,
+    fetching: bool,
     dice: u64,
 }
 /// Mochi speaks this much higher.
@@ -287,9 +334,21 @@ pub fn quiet_now(p: &smooth_core::config::Pet, hour: f32) -> bool {
     p.quiet && if a <= b { (a..b).contains(&hour) } else { hour >= a || hour < b }
 }
 
-/// The break it is time for, if there is one.
-fn due(times: &[u16], hour: f32) -> Option<u16> {
-    times.iter().copied().find(|t| (0.0..LATE).contains(&(hour * 60.0 - *t as f32)))
+/// The times that have just come.
+fn due(times: &[u16], hour: f32) -> impl Iterator<Item = u16> + '_ {
+    times.iter().copied().filter(move |t| (0.0..LATE).contains(&(hour * 60.0 - *t as f32)))
+}
+/// They speak the language of the interface. When that only follows Windows, the region says it better: many have Windows in
+/// English and speak something else.
+fn language(chosen: &str) -> &'static str {
+    let now = smooth_core::i18n::language_code();
+    if chosen == smooth_core::i18n::AUTO && util::speaks("id") {
+        "id"
+    } else if talk::speaks(now) {
+        now
+    } else {
+        "en"
+    }
 }
 
 /// The parts of the bar where there is room for a cat.
@@ -345,8 +404,14 @@ impl Pet {
             fresh: 0.0,
             low: false,
             speak_soon: false,
+            chosen: c.general.language.clone(),
             limit: None,
-            rested: None,
+            told: vec![],
+            calling: None,
+            there: false,
+            grown: 0.0,
+            fine: None,
+            fetching: false,
             dice: seed() | 1,
         };
         p.settle(c);
@@ -354,6 +419,7 @@ impl Pet {
     }
     /// As many as are wanted, each with its habits.
     fn settle(&mut self, c: &Config) {
+        self.chosen.clone_from(&c.general.language);
         let n = 1 + c.pet.mochi as usize;
         while self.cats.len() > n {
             self.cats.pop().unwrap().off();
@@ -362,7 +428,7 @@ impl Pet {
         while self.cats.len() < n {
             let mochi = !self.cats.is_empty();
             let brain = Brain::new(&self.model, habits(c, mochi), seed() ^ (mochi as u64) << 33);
-            self.cats.push(Cat { brain, mochi, mesh: None, canvas: Canvas::default(), layer: None, home: 0, drawn: Instant::now(), solid: vec![], zzz: None });
+            self.cats.push(Cat { brain, mochi, mesh: None, canvas: Canvas::default(), frame: None, seen: (0.0, 0.0), layer: None, home: 0, drawn: Instant::now(), solid: vec![], zzz: None });
         }
         for (i, cat) in self.cats.iter_mut().enumerate() {
             cat.brain.habits = habits(c, i > 0);
@@ -434,7 +500,7 @@ impl Pet {
     }
     fn word(&mut self, about: About, who: usize, name: &str, what: &str, hour: f32, after: f32) {
         if who < self.cats.len() {
-            let t = talk::line(about, who > 0, name, what, hour, util::speaks("id"), &mut self.dice);
+            let t = talk::line(about, who > 0, name, what, hour, language(&self.chosen), &mut self.dice);
             self.say.push_back((after, who, t));
         }
     }
@@ -458,16 +524,12 @@ impl Pet {
         if self.fresh < 3.0 || w.idle > 60.0 || busy || self.cats.iter().any(|c| c.brain.held()) {
             return;
         }
-        let due = if cfg.rest { due(&config::times(&cfg.rest_at), w.hour) } else { None };
-        if let Some(t) = due.filter(|t| self.rested != Some((w.day, *t))) {
-            self.rested = Some((w.day, t));
-            (self.toys.ball, self.toys.laser) = (None, None);
-            let at = config::times_text(&[t]);
-            self.gather(w, Brain::beckon);
-            self.word(About::Break, 0, name, &at, w.hour, 1.2);
-            self.word(About::Break, 1, name, &at, w.hour, 0.4);
-            self.word(About::Leave, 0, name, &at, w.hour, 1.5);
-            self.word(About::Leave, 1, name, &at, w.hour, 0.4);
+        self.told.retain(|t| t.0 == w.day);
+        let all = [(cfg.rest, &cfg.rest_at, false), (cfg.home, &cfg.home_at, true)];
+        let next = all.iter().filter(|a| a.0).find_map(|(_, at, home)| due(&config::times(at), w.hour).map(|t| (w.day, t, *home)).find(|t| !self.told.contains(t)));
+        if let Some(t) = next.filter(|_| self.calling.is_none() && !self.there) {
+            self.told.push(t);
+            self.beckon(w, t.2, t.1);
         } else if let Some((what, turn, _)) = self.limit.take_if(|_| !self.toys.busy()) {
             let (about, how): (_, fn(&mut Brain, &World, f32)) = match turn {
                 Turn::NearlyOut => (About::Limit, Brain::worry),
@@ -478,12 +540,64 @@ impl Pet {
             self.word(about, 1, name, &what, w.hour, 0.4);
         }
     }
+    /// Come and wave, because it is this time.
+    fn beckon(&mut self, w: &World, home: bool, at: u16) {
+        let mut cats: Vec<&mut Brain> = self.cats.iter_mut().map(|c| &mut c.brain).collect();
+        self.toys.clear(&mut cats);
+        self.say.clear();
+        self.calling = Some((home, config::times_text(&[at])));
+        self.gather(w, Brain::beckon);
+    }
+    /// They grow when both are there, say what it is about, and shrink when they have waved.
+    fn call_out(&mut self, w: &World, grow: bool, name: &str, dt: f32) {
+        let any = self.cats.iter().any(|c| c.brain.waving());
+        if any && !self.there && self.cats.iter().all(|c| c.brain.arrived() || !c.brain.waving()) {
+            self.there = true;
+            self.cats.iter_mut().for_each(|c| c.brain.call_out());
+            if let Some((home, at)) = self.calling.take() {
+                let (first, more) = if home { (About::Home, About::Leave) } else { (About::Break, About::Rest) };
+                for (about, who, after) in [(first, 0, 0.7), (first, 1, 0.3), (more, 0, 0.3), (more, 1, 0.3)] {
+                    self.word(about, who, name, &at, w.hour, after);
+                }
+            }
+        }
+        if !any {
+            (self.there, self.calling) = (false, None);
+        }
+        // The body for it takes a moment to read.
+        let up = self.there && grow && (self.fine.is_some() || self.grown > 0.0);
+        if !any && self.grown <= 0.0 {
+            self.fine = None;
+        }
+        self.grown = (self.grown + if up { dt / 0.7 } else { -dt / 0.5 }).clamp(0.0, 1.0);
+    }
+    /// The user has seen it, and wants the screen back.
+    fn enough(&mut self) {
+        self.cats.iter_mut().for_each(|c| c.brain.enough());
+        self.say.clear();
+        if let Some(mut b) = self.bubble.take() {
+            b.picture.off();
+        }
+    }
+    /// Side by side, as large as they are to be now.
+    fn large(&self, s: &Overlay) -> Vec<Option<Large>> {
+        let part = smooth_pet::math::smooth(self.grown);
+        let size = s.ctx.h * LARGE;
+        let n = self.cats.len();
+        let apart = if n > 1 { size * 0.38 } else { 0.0 };
+        let mid = self.cats.iter().map(|c| c.brain.x).sum::<f32>() / n as f32;
+        let edge = (apart + size * 0.55).min(s.ctx.w / 2.0);
+        let mid = mid.clamp(edge, s.ctx.w - edge);
+        let one = |(i, c): (usize, &Cat)| Large { part, size: if c.mochi { size * 0.9 } else { size }, x: if i == 0 { mid - apart } else { mid + apart } };
+        self.cats.iter().enumerate().map(|c| (part > 0.0).then(|| one(c))).collect()
+    }
     /// Is there something to say? Only the first few words of an hour are theirs.
     fn chat(&mut self, w: &World, cfg: &smooth_core::config::Pet, name: &str, dt: f32) {
         self.hush -= dt;
         self.fresh += dt;
         let news = self.toys.news();
         self.remind(w, cfg, name);
+        self.call_out(w, cfg.grow, name, dt);
         if !cfg.greet {
             self.away = false;
             return;
@@ -503,7 +617,7 @@ impl Pet {
         let low = cfg.reactions && w.battery_low;
         let weak = low && !std::mem::replace(&mut self.low, low);
         // They land first.
-        if self.hush > 0.0 || self.fresh < 3.0 || w.idle > 60.0 || self.toys.busy() || !self.say.is_empty() {
+        if self.calling.is_some() || self.there || self.hush > 0.0 || self.fresh < 3.0 || w.idle > 60.0 || self.toys.busy() || !self.say.is_empty() {
             return;
         }
         let about = if weak {
@@ -588,7 +702,7 @@ impl Pet {
                 next.0 -= dt;
                 if next.0 <= 0.0 {
                     let (_, who, text) = self.say.pop_front().unwrap();
-                    self.bubble = Some(Bubble { who, text, age: 0.0, picture: Thing::default(), tail: -1.0 });
+                    self.bubble = Some(Bubble { who, text, age: 0.0, picture: Thing::default(), tail: -1.0, f: 1.0 });
                 }
             }
         }
@@ -599,27 +713,28 @@ impl Pet {
             self.bubble = None;
             return Ok(());
         };
-        const HIGH: f32 = 30.0;
-        const SIZE: f32 = 13.0;
-        let w = (gfx.shared.measure(&b.text, SIZE, 500, None).0 + 26.0).ceil();
-        let size = c.brain.habits.size;
-        let x = (c.brain.x - w / 2.0).clamp(6.0, (s.ctx.w - w - 6.0).max(6.0));
-        let tail = (c.brain.x - x).clamp(18.0, w - 18.0).round();
+        // A large cat has a loud voice.
+        let f = if self.grown > 0.4 { 2.2 } else { 1.0 };
+        let (high, text) = (30.0 * f, 13.0 * f);
+        let w = (gfx.shared.measure(&b.text, text, 500, None).0 + 26.0 * f).ceil();
+        let (at, size) = c.seen;
+        let x = (at - w / 2.0).clamp(6.0, (s.ctx.w - w - 6.0).max(6.0));
+        let tail = (at - x).clamp(18.0 * f, w - 18.0 * f).round();
         let fresh = b.picture.0.is_none();
         let l = b.picture.layer(gfx, s)?;
-        if fresh || l.stale() || (tail - b.tail).abs() > 1.5 {
-            b.tail = tail;
+        if fresh || l.stale() || (tail - b.tail).abs() > 1.5 || b.f != f {
+            (b.tail, b.f) = (tail, f);
             let (ink, paper) = (smooth_core::color::rgb(0xffffff), smooth_core::color::rgb(0x17181c));
-            l.paint(w, HIGH + 12.0, k, |p| {
-                p.circle(tail, HIGH - 1.0, 5.5, paper);
-                p.circle(tail + 3.0, HIGH + 8.0, 2.5, paper);
-                p.fill(rect(0.0, 0.0, w, HIGH), HIGH / 2.0, paper);
-                p.text(&b.text, rect(6.0, 0.0, w - 12.0, HIGH), TextStyle { size: SIZE, weight: 500, align: Align::Center, color: ink, wrap: false });
+            l.paint(w, high + 12.0 * f, k, |p| {
+                p.circle(tail, high - f, 5.5 * f, paper);
+                p.circle(tail + 3.0 * f, high + 8.0 * f, 2.5 * f, paper);
+                p.fill(rect(0.0, 0.0, w, high), high / 2.0, paper);
+                p.text(&b.text, rect(6.0 * f, 0.0, w - 12.0 * f, high), TextStyle { size: text, weight: 500, align: Align::Center, color: ink, wrap: false });
             })?;
         }
         // It comes up with a little hop.
         let come = (b.age / 0.22).min(1.0);
-        let y = c.brain.y - size * 1.14 - HIGH - 10.0 + (1.0 - come) * (1.0 - come) * 10.0;
+        let y = c.brain.y - size * 1.14 - high - 10.0 * f + (1.0 - come) * (1.0 - come) * 10.0;
         l.visual.SetOffset(Vector3 { X: (x * k).round(), Y: (y.max(4.0) * k).round(), Z: 0.0 })?;
         l.visual.SetOpacity(come.min((SAID - b.age) / 0.3).clamp(0.0, 1.0))
     }
@@ -649,7 +764,10 @@ impl Cat {
         self.zzz.as_ref().unwrap().all.SetOffset(Vector3 { X: x * s.scale, Y: y * s.scale, Z: 0.0 })
     }
 
-    fn show(&mut self, m: &Model, gfx: &Rc<Gfx>, s: &Overlay, w: &World, fine: usize) -> Result<()> {
+    /// Say what is to be drawn.
+    fn plan(&mut self, m: &Model, gfx: &Rc<Gfx>, s: &Overlay, w: &World, large: Option<Large>, how: &Detail) -> Result<()> {
+        let Detail { fine, most, body } = *how;
+        self.frame = None;
         let look = self.brain.look(m, w);
         if look.alpha <= 0.0 {
             self.off();
@@ -661,17 +779,25 @@ impl Cat {
             s.pets.Children()?.InsertAtBottom(&l.visual)?;
             (self.layer, self.home) = (Some(l), s.show);
         }
-        let unit = self.brain.habits.size / TALL * s.scale;
+        // One that grows is drawn at its full size all the way, and made smaller where it is shown.
+        let own = self.brain.habits.size;
+        let (now, high, stands) = match large {
+            Some(l) => (own + (l.size - own) * l.part, (l.size * s.scale).min(most.max(own * s.scale)), look.x + (l.x - look.x) * l.part),
+            None => (own, own * s.scale, look.x),
+        };
+        self.seen = (stands, now);
+        let zoom = if large.is_some() { now * s.scale / high } else { 1.0 };
+        let unit = high / TALL;
         let (cw, ch) = ((unit * 3.5).ceil(), (unit * 2.75).ceil());
         // The picture sits on whole pixels, and the cat between them inside of it.
         let foot = (cw / 2.0, ch - unit * 0.34);
-        let (x, y) = (look.x * s.scale - foot.0, look.y * s.scale - foot.1);
+        let (x, y) = (stands * s.scale - foot.0 * zoom, look.y * s.scale - foot.1 * zoom);
         let (px, py) = (x.floor(), y.floor());
         let v = View {
             unit,
             w: cw as usize + 1,
             h: ch as usize + 1,
-            foot: (foot.0 + x - px, foot.1 + y - py),
+            foot: (foot.0 + (x - px) / zoom, foot.1 + (y - py) / zoom),
             yaw: look.yaw,
             roll: look.roll,
             shadow: look.high,
@@ -680,18 +806,25 @@ impl Cat {
             closed: look.closed,
         };
         if self.mesh.as_ref().is_none_or(|x| x.0 != unit) {
-            self.mesh = Some((unit, if self.mochi { smooth_pet::mochi::mesh(m).fit(unit) } else { m.mesh.fit(unit) }));
+            self.mesh = Some((unit, if self.mochi { smooth_pet::mochi::mesh(m, body).fit(unit) } else { body.fit(unit) }));
         }
-        self.canvas.draw(m, &self.mesh.as_ref().unwrap().1, &look.pose, &v);
+        self.frame = Some(Frame { pose: look.pose, view: v, at: (px, py), zoom, alpha: look.alpha });
+        Ok(())
+    }
+    /// Put what was drawn on the screen.
+    fn put(&mut self, s: &Overlay) -> Result<()> {
+        let (Some(f), Some(l)) = (self.frame.take(), &self.layer) else { return Ok(()) };
         let c = &self.canvas;
-        let l = self.layer.as_ref().unwrap();
+        let ((px, py), zoom) = (f.at, f.zoom);
         l.paint(c.w as f32, c.h as f32, 1.0, |p| p.raw(c.w as u32, c.h as u32, &c.px))?;
         l.visual.SetOffset(Vector3 { X: px, Y: py, Z: 0.0 })?;
-        l.visual.SetOpacity(look.alpha)?;
+        l.visual.SetScale(Vector3 { X: zoom, Y: zoom, Z: 1.0 })?;
+        l.visual.SetOpacity(f.alpha)?;
         // The feet reach over the edge of the island, and there the island takes the clicks.
-        let until = (foot.1 - 3.0 * s.scale).max(0.0) as usize;
-        let step = (6.0 * s.scale) as usize;
-        self.solid = c.solid(step, until).into_iter().map(|(l, t, r, b)| (l + px as i32, t + py as i32, r + px as i32, b + py as i32)).collect();
+        let until = (f.view.foot.1 - 3.0 * s.scale).max(0.0) as usize;
+        let step = ((6.0 * s.scale) as usize).max(c.h / 32);
+        let to = |v: i32, from: f32| (v as f32 * zoom + from) as i32;
+        self.solid = c.solid(step, until).into_iter().map(|(l, t, r, b)| (to(l, px), to(t, py), to(r, px), to(b, py))).collect();
         Ok(())
     }
 }
@@ -754,6 +887,11 @@ impl App {
                 if self.st.cfg.pet.enabled && self.pet.is_none() {
                     self.pet = Some(Pet::new(model, &self.st.cfg));
                     self.pet_after(10.0);
+                }
+            }
+            PetMsg::Fine(mesh) => {
+                if let Some(p) = &mut self.pet {
+                    (p.fine, p.fetching) = (Some(mesh), false);
                 }
             }
             PetMsg::Beat => {
@@ -829,7 +967,7 @@ impl App {
         // A finger that rests on it.
         let p = self.pet.as_mut().unwrap();
         if let Grab::Pet(f) = &mut self.grab {
-            if !f.petting && !f.carrying && f.button == crate::win::Button::Left && f.since.elapsed() > PETTING {
+            if p.grown <= 0.0 && !f.petting && !f.carrying && f.button == crate::win::Button::Left && f.since.elapsed() > PETTING {
                 f.petting = true;
                 p.cats[f.who].brain.petted(true);
             }
@@ -853,6 +991,15 @@ impl App {
             left -= dt;
         }
         p.chat(&world, &cfg, &name, passed);
+        if cfg.grow && p.fine.is_none() && !p.fetching && p.cats.iter().any(|c| c.brain.waving()) {
+            p.fetching = true;
+            let link = self.link.clone();
+            util::thread("large pet", move || {
+                if let Some(m) = Model::fine(smooth_pet::GLB) {
+                    link.send(Msg::Pet(PetMsg::Fine(Box::new(m))));
+                }
+            });
+        }
         let quiet = !cfg.sound || quiet_now(&cfg, world.hour);
         if std::mem::take(&mut p.speak_soon) && !quiet {
             p.speak(false, Sound::Happy, &cfg);
@@ -874,7 +1021,14 @@ impl App {
         p.hum(purrs, &cfg);
 
         let (mut fps, mut touch) = (0.0f32, vec![]);
-        for c in &mut p.cats {
+        let large = p.large(&self.screens[n]);
+        let grown = p.grown > 0.0;
+        // Large pictures take their time, so there are fewer of them.
+        let (slow, most) = if strained { (14.0, DRAWN.1) } else { (22.0, DRAWN.0) };
+        let body = p.fine.as_deref().filter(|_| grown).unwrap_or(&p.model.mesh);
+        // The edges of a large one need fewer rays.
+        let how = Detail { fine: if grown { fine.min(2) } else { fine }, most, body };
+        for (c, large) in p.cats.iter_mut().zip(large) {
             let close = world.cursor.map_or(f32::MAX, |(x, y)| c.brain.nearness(x, y));
             let own = match c.brain.pace() {
                 Pace::Away => 1.5,
@@ -882,20 +1036,49 @@ impl App {
                 Pace::Resting if close > 5.0 => rate[1],
                 _ => rate[0],
             };
+            let own = if grown { slow } else { own };
             fps = fps.max(own);
             // One that sleeps is not drawn as often as the other needs.
             if now.duration_since(c.drawn).as_secs_f32() > 0.8 / own {
                 c.drawn = now;
-                if c.show(&p.model, &self.gfx, &self.screens[n], &world, fine).is_err() {
-                    // The device went away; the next picture gets a new surface.
+                if c.plan(&p.model, &self.gfx, &self.screens[n], &world, large, &how).is_err() {
                     c.off();
                 }
                 if c.dream(&self.gfx, &self.screens[n], &world).is_err() {
                     c.zzz = None;
                 }
             }
+        }
+        let m = &*p.model;
+        let mut jobs: Vec<_> = p.cats.iter_mut().filter_map(|Cat { canvas, mesh, frame, .. }| Some((canvas, &mesh.as_ref()?.1, frame.as_ref()?))).collect();
+        let draw = |(c, mesh, f): (&mut Canvas, &Mesh, &Frame)| c.draw(m, mesh, &f.pose, &f.view);
+        if let Some(last) = jobs.pop() {
+            if grown {
+                std::thread::scope(|s| {
+                    jobs.into_iter().for_each(|j| drop(s.spawn(move || draw(j))));
+                    draw(last);
+                });
+            } else {
+                jobs.into_iter().for_each(draw);
+                draw(last);
+            }
+        }
+        for c in &mut p.cats {
+            if c.put(&self.screens[n]).is_err() {
+                // The device went away; the next picture gets a new surface.
+                c.off();
+            }
             // Clicks are taken only while the pointer is near: changing the shape of a window is not free.
-            if close < 2.2 && (cfg.clicks || cfg.drag) {
+            let k = self.screens[n].scale;
+            let near = world.cursor.is_some_and(|(x, y)| {
+                if grown {
+                    let (x, y) = ((x * k) as i32, (y * k) as i32);
+                    c.solid.iter().any(|b| x >= b.0 && x < b.2 && y >= b.1 && y < b.3)
+                } else {
+                    c.brain.nearness(x, y) < 2.2
+                }
+            });
+            if near && (grown || cfg.clicks || cfg.drag) {
                 touch.extend(c.solid.iter().copied());
             }
         }
@@ -988,6 +1171,15 @@ impl App {
             self.st.laser = p.toys.laser.is_some();
         }
     }
+    /// Show what they do when it is time for a break.
+    pub fn pet_wave(&mut self) {
+        let Some(n) = self.pet_screen() else { return };
+        let world = self.pet_world(&self.screens[n]);
+        if let Some(p) = &mut self.pet {
+            p.enough();
+            p.beckon(&world, false, (world.hour * 60.0) as u16);
+        }
+    }
     /// A limit is nearly used up, or back. They say so as soon as they can.
     pub fn pet_limit(&mut self, name: &str, turn: Turn) {
         if let Some(p) = self.pet.as_mut().filter(|_| self.st.cfg.pet.limits) {
@@ -1009,6 +1201,9 @@ impl App {
     pub fn pet_moved(&mut self, x: f32, y: f32) {
         let drag = self.st.cfg.pet.drag;
         let (Grab::Pet(f), Some(p)) = (&mut self.grab, &mut self.pet) else { return };
+        if p.grown > 0.0 {
+            return;
+        }
         let far = (x - f.from.0).hypot(y - f.from.1);
         if f.button != crate::win::Button::Left || !drag || !f.carrying && far < if f.petting { LIFT * 3.0 } else { LIFT } {
             return;
@@ -1024,6 +1219,10 @@ impl App {
     pub fn pet_released(&mut self, f: Finger, clicked: bool) -> bool {
         let Some(n) = self.pet_screen() else { return false };
         let world = self.pet_world(&self.screens[n]);
+        if let Some(p) = self.pet.as_mut().filter(|p| p.grown > 0.0) {
+            p.enough();
+            return clicked && f.button == crate::win::Button::Right;
+        }
         let Some(c) = self.pet.as_mut().and_then(|p| p.cats.get_mut(f.who)) else { return false };
         if f.carrying {
             c.brain.let_go(&world);
@@ -1061,7 +1260,13 @@ mod tests {
     #[test]
     fn a_break_is_due_at_its_time_and_a_little_after() {
         let t = [720, 930];
-        assert_eq!([11.99, 12.0, 12.1, 12.2, 15.5, 0.0].map(|h| due(&t, h)), [None, Some(720), Some(720), None, Some(930), None]);
+        assert_eq!([11.99, 12.0, 12.1, 12.2, 15.5, 0.0].map(|h| due(&t, h).next()), [None, Some(720), Some(720), None, Some(930), None]);
+    }
+    #[test]
+    fn they_know_every_language_of_the_interface() {
+        for l in smooth_core::i18n::locales() {
+            assert!(talk::speaks(l.code), "{} is not in `talk`", l.code);
+        }
     }
     #[test]
     fn harder_work_is_only_for_those_who_ask() {

@@ -36,6 +36,7 @@ const HELP: &str = "oyen-bar [option]
   --feed        give the cats of the running copy food
   --ball        throw them the ball
   --laser       switch their laser pointer on or off
+  --wave        let them wave, as they do when it is time for a break
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
   --uninstall   remove that copy
@@ -88,6 +89,7 @@ fn main() {
         "--feed" => drop(win::call(win::Call::Feed)),
         "--ball" => drop(win::call(win::Call::Ball)),
         "--laser" => drop(win::call(win::Call::Laser)),
+        "--wave" => drop(win::call(win::Call::Wave)),
         "--install" => end(install::install()),
         "--uninstall" => end(install::uninstall()),
         "--claude-statusline" => install::claude_line(),

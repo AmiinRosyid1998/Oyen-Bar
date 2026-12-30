@@ -12,7 +12,7 @@ const H: usize = 105;
 
 fn main() {
     let m = Model::read(smooth_pet::GLB).expect("the model");
-    let coat = smooth_pet::mochi::mesh(&m);
+    let coat = smooth_pet::mochi::mesh(&m, &m.mesh);
     let scenes = [Scene::Greet, Scene::Wash, Scene::Sit, Scene::Nap, Scene::Chase, Scene::Tiff];
     let mut out = vec![[70u8, 84, 96]; W * 4 * H * scenes.len()];
     let ledge = |id, l, r| Ledge { id, l, r, y: 90.0 };

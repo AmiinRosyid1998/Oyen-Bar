@@ -1,4 +1,7 @@
 //! What they say, in the words of each: Oyen is a cheeky chatterbox, Mochi keeps it short.
+//!
+//! A language is one file in `talk/`. A line is `what = Oyen | Oyen / Mochi | Mochi`, with as many ways to say it as there are.
+//! `{}` is the name of the user, `[]` what it is about: a time, or whose limit it is.
 use crate::brain::roll;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,80 +14,98 @@ pub enum About {
     Hungry,
     Full,
     Sulks,
-    /// The user wanted to stop for a while at this time, which is `[]`.
+    /// The user wanted to stop for a while at this time, and a word more about it.
     Break,
+    Rest,
+    /// The same for the end of the working day.
+    Home,
     Leave,
-    /// The limit of `[]` is nearly used up, or back.
+    /// A limit is nearly used up, or back.
     Limit,
     Fresh,
 }
-
-type Lines = &'static [&'static str];
-
-/// For Oyen and for Mochi. `{}` is the name, `[]` what it is about.
-fn lines(a: About, hour: f32, id: bool) -> (Lines, Lines) {
-    use About::*;
-    match (a, id) {
-        (Hello, true) => match hour as u32 {
-            4..=10 => (&["Pagi, {}! Udah sarapan?", "Pagi, {}! Semangat hari ini!", "{} udah bangun! Main yuk!"], &["Pagi.", "Pagi, {}. Jangan berisik ya.", "Hmm, masih ngantuk."]),
-            11..=14 => (&["Siang, {}! Makan siang yuk!", "Halo, {}! Aku kangen!"], &["Siang, {}.", "Oh, kamu."]),
-            15..=17 => (&["Sore, {}! Masih semangat?", "Sore, {}! Main bola yuk!"], &["Sore, {}.", "Sore. Jangan lupa minum."]),
-            18..=22 => (&["Malam, {}! Masih kerja?", "Malam, {}! Temenin aku dong!"], &["Malam, {}.", "Malam. Jangan kemaleman."]),
-            _ => (&["{}, kok belum tidur?", "Begadang lagi, {}?"], &["Tidur sana.", "Udah larut, {}."]),
-        },
-        (Back, true) => (&["{} balik! Dari mana aja?", "Asyik, {} dateng!", "Lama banget, {}! Aku nungguin!"], &["Oh, udah balik.", "Aku nggak nungguin kok.", "Hai, {}."]),
-        (Late, true) => (&["{}, udah malem banget lho.", "Istirahat dulu, {}!"], &["Tidur, {}.", "Lanjut besok aja."]),
-        (Battery, true) => (&["{}, baterainya mau habis!", "Colokin chargernya, {}!"], &["Baterai. Charger. Sekarang.", "Nanti mati lho."]),
-        (Hungry, true) => (&["{}, aku laper nih...", "Makan dong, {}! Klik kanan aku!"], &["Mangkukku kosong.", "Ehem. Makan?"]),
-        (Full, true) => (&["Kenyang! Makasih, {}!", "Enak banget! Nambah dong!"], &["Lumayan.", "Makasih, {}."]),
-        (Sulks, true) => (&["Hei, itu punyaku!"], &["Hmph! Oyen rakus.", "Ya udah, abisin aja."]),
-        (Break, true) => (&["{}, udah jam []! Istirahat yuk!", "Hei {}! Jam [], waktunya istirahat!", "Jam []! Istirahat dulu yuk!"], &["Udah jam []. Istirahat.", "{}. Istirahat. Sekarang."]),
-        (Leave, true) => (&["Ayo {}, tinggalin dulu layarnya!", "Makan, minum, terus elus aku!"], &["Kerjaannya nggak bakal kabur.", "Aku jagain laptopnya."]),
-        (Limit, true) => (&["{}, limit [] hampir habis!", "Limit [] tinggal dikit nih!"], &["Limit [] mau habis. Hemat ya.", "[] hampir habis. Istirahat dulu."]),
-        (Fresh, true) => (&["Limit [] udah balik, {}!", "Asyik, limit [] penuh lagi!"], &["Limit [] udah balik.", "[] siap lagi, {}."]),
-        (Hello, false) => match hour as u32 {
-            4..=10 => (&["Morning, {}! Had breakfast?", "{} is up! Let's play!"], &["Morning.", "Morning, {}. Keep it down."]),
-            11..=17 => (&["Hi, {}! I missed you!", "Hello, {}! Ball?"], &["Hello, {}.", "Oh, it's you."]),
-            18..=22 => (&["Evening, {}! Still working?", "Evening, {}! Stay with me!"], &["Evening, {}.", "Don't stay up late."]),
-            _ => (&["{}, why are you still up?"], &["Go to bed.", "It's late, {}."]),
-        },
-        (Back, false) => (&["{} is back! Where were you?", "Yay, {}!"], &["Oh, you're back.", "I wasn't waiting.", "Hi, {}."]),
-        (Late, false) => (&["{}, it's really late.", "Take a break, {}!"], &["Sleep, {}.", "Tomorrow is a day too."]),
-        (Battery, false) => (&["{}, the battery is almost empty!", "Plug it in, {}!"], &["Battery. Charger. Now."]),
-        (Hungry, false) => (&["{}, I'm hungry...", "Food, {}! Right-click me!"], &["My bowl is empty.", "Ahem. Food?"]),
-        (Full, false) => (&["So full! Thanks, {}!", "Yum! More!"], &["Not bad.", "Thanks, {}."]),
-        (Break, false) => (&["{}, it's []! Time for a break!", "Hey {}! It's [], break time!", "It's []! Take a break!"], &["It's []. Take a break.", "{}. Break. Now."]),
-        (Leave, false) => (&["Come on, {}, leave the screen!", "Eat, drink, then pet me!"], &["Your work won't run away.", "I'll watch the computer."]),
-        (Limit, false) => (&["{}, [] is nearly used up!", "Not much left of []!"], &["[] is nearly out. Go easy.", "[] is almost gone. Take a break."]),
-        (Fresh, false) => (&["{}, [] is back!", "Yay, [] is full again!"], &["[] is back.", "[] is ready, {}."]),
-        (Sulks, false) => (&["Hey, that's mine!"], &["Hmph! Greedy Oyen.", "Fine, have it all."]),
+impl About {
+    fn key(self, hour: f32) -> &'static str {
+        match self {
+            About::Hello => match hour as u32 {
+                4..=10 => "morning",
+                11..=14 => "day",
+                15..=17 => "afternoon",
+                18..=22 => "evening",
+                _ => "night",
+            },
+            About::Back => "back",
+            About::Late => "late",
+            About::Battery => "battery",
+            About::Hungry => "hungry",
+            About::Full => "full",
+            About::Sulks => "sulks",
+            About::Break => "break",
+            About::Rest => "rest",
+            About::Home => "home",
+            About::Leave => "leave",
+            About::Limit => "limit",
+            About::Fresh => "fresh",
+        }
     }
 }
 
-pub fn line(a: About, mochi: bool, name: &str, what: &str, hour: f32, id: bool, dice: &mut u64) -> String {
-    let (oyen, hers) = lines(a, hour, id);
-    let of = if mochi { hers } else { oyen };
+macro_rules! languages {
+    ($($code:literal)*) => { const LANGUAGES: &[(&str, &str)] = &[$(($code, include_str!(concat!("talk/", $code, ".txt")))),*]; };
+}
+// The same as in `i18n.rs`, English first.
+languages!("en" "cs" "de" "es" "fr" "id" "it" "hu" "pl" "pt" "vi" "tr" "ru" "ja" "zh-cn" "zh-tw" "ko");
+
+/// Do they know this language?
+pub fn speaks(code: &str) -> bool {
+    LANGUAGES.iter().any(|l| l.0 == code)
+}
+
+/// All the ways one of them has to say it. Not every language has a word of its own for every part of the day.
+fn lines(key: &str, mochi: bool, code: &str) -> Vec<&'static str> {
+    let text = LANGUAGES.iter().find(|l| l.0 == code).unwrap_or(&LANGUAGES[0]).1;
+    let find = |key: &str| text.lines().filter_map(|l| l.split_once(" = ")).find(|l| l.0 == key).and_then(|l| l.1.split_once(" / "));
+    let all = find(key).or_else(|| find("day").filter(|_| key == "afternoon"));
+    all.map_or(vec![], |(oyen, hers)| if mochi { hers } else { oyen }.split(" | ").map(str::trim).collect())
+}
+
+/// `code`: the language, as the interface calls it.
+pub fn line(a: About, mochi: bool, name: &str, what: &str, hour: f32, code: &str, dice: &mut u64) -> String {
     // Without a name, one that does not need it.
-    let of: Vec<&str> = of.iter().copied().filter(|l| !name.is_empty() || !l.contains("{}")).collect();
+    let of: Vec<&str> = lines(a.key(hour), mochi, code).into_iter().filter(|l| !name.is_empty() || !l.contains("{}")).collect();
     match of.get((roll(dice) * of.len() as f32) as usize) {
         Some(l) => l.replace("{}", name).replace("[]", what),
-        None => if id { "Meong!" } else { "Meow!" }.into(),
+        None => if code == "id" { "Meong!" } else { "Meow!" }.into(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    const ALL: [About; 13] = {
+        use About::*;
+        [Hello, Back, Late, Battery, Hungry, Full, Sulks, Break, Rest, Home, Leave, Limit, Fresh]
+    };
     #[test]
-    fn everybody_has_something_to_say_at_any_hour() {
+    fn everybody_has_something_to_say_at_any_hour_in_any_language() {
         let mut dice = 7;
-        for a in [About::Hello, About::Back, About::Late, About::Battery, About::Hungry, About::Full, About::Sulks, About::Break, About::Leave, About::Limit, About::Fresh] {
-            for n in 0..24 * 2 * 2 * 2 {
-                let (mochi, id, name) = (n & 1 == 1, n & 2 == 2, if n & 4 == 4 { "Ada" } else { "" });
-                let l = line(a, mochi, name, "12:00", (n / 8) as f32 + 0.5, id, &mut dice);
-                assert!(!l.is_empty() && !l.contains(['{', '}', '[', ']']) && l.chars().count() < 40, "{l}");
-                assert!(!name.is_empty() || !l.contains("Ada"));
+        for (code, _) in LANGUAGES {
+            for a in ALL {
+                for n in 0..24 * 2 {
+                    let (mochi, hour) = (n & 1 == 1, (n / 2) as f32 + 0.5);
+                    let ways = lines(a.key(hour), mochi, code);
+                    assert!(!ways.is_empty() && ways.iter().all(|l| !l.is_empty()), "{code} {a:?} {hour}");
+                    let told = matches!(a, About::Break | About::Home | About::Limit | About::Fresh);
+                    assert!(ways.iter().all(|l| told || !l.contains("[]")), "{code} {a:?}");
+                    for name in ["Ada", ""] {
+                        let l = line(a, mochi, name, "12:00", hour, code, &mut dice);
+                        assert!(!l.is_empty() && !l.contains(['{', '}', '[', ']', '|', '/']) && l.chars().count() < 48, "{code}: {l}");
+                        assert!(!name.is_empty() || !l.contains("Ada"));
+                    }
+                }
             }
         }
+        assert!(speaks("id") && !speaks("xx"));
+        assert_eq!(lines("back", true, "xx"), lines("back", true, "en"));
     }
 }

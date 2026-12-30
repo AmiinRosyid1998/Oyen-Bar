@@ -537,6 +537,14 @@ fn pet(l: &mut List) {
     if p.rest {
         l.field(tr("Time of the break"), tr("Several are fine: 12:00, 15:30"), Field::Rest, "12:00");
     }
+    l.toggle(tr("Going home"), tr("The same at the end of your working day"), p.home, |c| c.pet.home ^= true);
+    if p.home {
+        l.field(tr("Time to go home"), "", Field::Leave, "17:00");
+    }
+    if p.rest || p.home {
+        l.toggle(tr("Grow large for it"), tr("Almost half of the screen for a moment; a click makes them small again"), p.grow, |c| c.pet.grow ^= true);
+        l.button(tr("See how it looks"), "", tr("Show"), Act::PetWave);
+    }
     l.section(tr("Sound"));
     l.toggle(tr("Cat sounds"), "", p.sound, |c| c.pet.sound ^= true);
     if p.sound {

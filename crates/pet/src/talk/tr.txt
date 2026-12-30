@@ -1,0 +1,16 @@
+morning = Günaydın, {}! Kahvaltı yaptın mı? | {} uyandı! Hadi oynayalım! / Günaydın. | Günaydın, {}. Sessiz ol.
+day = Selam, {}! Seni özledim! | Merhaba, {}! Top? / Merhaba, {}. | Ha, senmişsin.
+evening = İyi akşamlar, {}! Hâlâ iş mi? | İyi akşamlar, {}! Yanımda kal! / İyi akşamlar, {}. | Geç saate kalma.
+night = {}, neden hâlâ uyanıksın? / Git yat. | Geç oldu, {}.
+back = {} döndü! Neredeydin? | Yaşasın, {}! / Ha, dönmüşsün. | Beklemiyordum ki. | Selam, {}.
+late = {}, saat çok geç oldu. | Biraz dinlen, {}! / Uyu, {}. | Yarın da gün var.
+battery = {}, pil bitmek üzere! | Şarja tak, {}! / Pil. Şarj. Hemen.
+hungry = {}, acıktım... | Mama, {}! Bana sağ tıkla! / Kabım boş. | Öhöm. Mama?
+full = Çok doydum! Sağ ol, {}! | Nefis! Daha! / Fena değil. | Teşekkürler, {}.
+sulks = Hey, o benim! / Hıh! Açgözlü Oyen. | İyi, hepsini ye.
+break = {}, saat []! Mola zamanı! | Saat []! Mola ver! / Saat []. Mola ver. | {}. Mola. Hemen.
+rest = Hadi {}, ekranı bırak! | Ye, iç, sonra beni sev! / İş bir yere kaçmaz. | Bilgisayara ben bakarım.
+home = {}, saat []! Eve gitme zamanı! | Saat []! Bu kadar iş yeter! / Saat []. Eve git. | Bugünlük yeter, {}.
+leave = Kaydet, {}! Yarın devam! | Güvenle git, {}! / Fazla mesai mi? Gerek yok. | Yarın da gün var.
+limit = {}, [] bitmek üzere! | [] için az kaldı! / [] bitiyor. İdareli kullan. | [] neredeyse bitti. Mola ver.
+fresh = {}, [] geri geldi! | Yaşasın, [] yine dolu! / [] geri geldi. | [] hazır, {}.

@@ -1,0 +1,16 @@
+morning = Chào buổi sáng, {}! Ăn sáng chưa? | {} dậy rồi! Chơi thôi! / Chào buổi sáng. | Sáng rồi, {}. Khẽ thôi.
+day = Chào {}! Nhớ bạn quá! | Chào {}! Chơi bóng không? / Chào {}. | Ồ, là bạn à.
+evening = Chào buổi tối, {}! Vẫn làm việc à? | Tối rồi, {}! Ở lại với mình nhé! / Chào buổi tối, {}. | Đừng thức khuya nhé.
+night = {}, sao còn chưa ngủ? / Đi ngủ đi. | Khuya rồi, {}.
+back = {} về rồi! Bạn đi đâu thế? | A, {}! / Ồ, về rồi à. | Mình có đợi đâu. | Chào {}.
+late = {}, khuya lắm rồi đấy. | Nghỉ chút đi, {}! / Ngủ đi, {}. | Mai làm tiếp cũng được.
+battery = {}, sắp hết pin rồi! | Cắm sạc đi, {}! / Pin. Sạc. Ngay.
+hungry = {}, mình đói... | Cho ăn đi, {}! Nhấp chuột phải nhé! / Bát của mình trống rồi. | E hèm. Đồ ăn?
+full = No quá! Cảm ơn {}! | Ngon! Nữa đi! / Cũng được. | Cảm ơn, {}.
+sulks = Này, của mình mà! / Hừ! Oyen tham ăn. | Thôi, ăn hết đi.
+break = {}, [] rồi! Nghỉ thôi! | [] rồi! Nghỉ một chút đi! / [] rồi. Nghỉ đi. | {}. Nghỉ. Ngay.
+rest = Nào {}, rời màn hình đi! | Ăn, uống, rồi vuốt ve mình nhé! / Công việc không chạy mất đâu. | Mình trông máy cho.
+home = {}, [] rồi! Về nhà thôi! | [] rồi! Làm đủ rồi! / [] rồi. Về nhà đi. | Hôm nay thế là đủ, {}.
+leave = Lưu lại đi, {}! Mai làm tiếp! | Về cẩn thận nhé, {}! / Tăng ca? Không cần đâu. | Mai vẫn còn ngày mà.
+limit = {}, [] sắp hết rồi! | [] còn ít lắm! / [] sắp cạn. Dùng dè nhé. | [] gần hết. Nghỉ chút đi.
+fresh = {}, [] có lại rồi! | A, [] đầy lại rồi! / [] có lại rồi. | [] sẵn sàng, {}.

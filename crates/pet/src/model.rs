@@ -51,6 +51,12 @@ pub struct Clip {
 }
 const RATE: f32 = 24.0;
 impl Clip {
+    /// How one joint is turned at a part of the clip.
+    pub fn turned(&self, part: f32, joint: usize) -> Quat {
+        let x = part.clamp(0.0, 1.0) * (self.frames.len() - 1) as f32;
+        let (a, k) = (x as usize, x.fract());
+        self.frames[a][joint].r.lerp(self.frames[(a + 1).min(self.frames.len() - 1)][joint].r, k)
+    }
     /// The pose at a part, 0–1, of the clip.
     pub fn pose(&self, part: f32) -> Pose {
         let x = part.clamp(0.0, 1.0) * (self.frames.len() - 1) as f32;
@@ -182,6 +188,14 @@ fn node(v: &Value) -> Trs {
 
 impl Model {
     pub fn read(b: &[u8]) -> Option<Model> {
+        Self::read_as(b, 1.0)
+    }
+    /// The body with all its points, for when it is seen from near. It takes some hundredths of a second.
+    pub fn fine(b: &[u8]) -> Option<Mesh> {
+        Self::read_as(b, 0.4).map(|m| m.mesh)
+    }
+    /// `coarse`: how far points are from each other, against what a cat on a bar needs.
+    fn read_as(b: &[u8], coarse: f32) -> Option<Model> {
         let word = |at: usize| Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize);
         if b.get(..4)? != b"glTF" {
             return None;
@@ -265,6 +279,7 @@ impl Model {
             clips.push(Clip { name: a["name"].as_str()?.into(), secs, frames });
         }
 
+        let ears = ["Ear.L", "Ear.R"].map(|n| joints.iter().position(|j| j.name == n));
         let mut mesh = Mesh { verts: vec![], tris: vec![] };
         for p in f.j["meshes"][0]["primitives"].as_array()? {
             let a = &p["attributes"];
@@ -278,9 +293,16 @@ impl Model {
             let mut verts = vec![];
             for i in 0..pos.len() {
                 let c = painted.as_ref().map_or([1.0; 3], |c| [c[i][0], c[i][1], c[i][2]]);
+                let first = place.get(js[i][0] as usize).copied().unwrap_or(0) as usize;
+                let (mut p, mut n) = (v3(pos[i][0], pos[i][1], pos[i][2]), v3(nor[i][0], nor[i][1], nor[i][2]));
+                if ears.contains(&Some(first)) {
+                    let (to, looks) = rooted(p, n);
+                    // The inside of an ear lies on it.
+                    (p, n) = if painted.is_some() { (to, looks) } else { (to + n * 0.012, n) };
+                }
                 verts.push(Vert {
-                    p: v3(pos[i][0], pos[i][1], pos[i][2]),
-                    n: v3(nor[i][0], nor[i][1], nor[i][2]),
+                    p,
+                    n,
                     color: v3(c[0] * k[0], c[1] * k[1], c[2] * k[2]),
                     shine: (0.5 - rough).max(0.0) * 2.0,
                     eye: rough < 0.3,
@@ -294,7 +316,13 @@ impl Model {
                 return None;
             }
             // At the size of a cat on a bar most of the points of a big part fall on the same pixel.
-            thin(&mut mesh, &verts, &tris, if painted.is_some() || rough > 0.7 { 0.045 } else { 0.018 });
+            thin(&mut mesh, &verts, &tris, coarse * if painted.is_some() || rough > 0.7 { 0.045 } else { 0.018 });
+        }
+        // The foot of an ear stays with the head, and more of it goes with the ear towards the tip. So it bends.
+        let head = joints.iter().position(|j| j.name == "Head")? as u8;
+        for v in mesh.verts.iter_mut().filter(|v| ears.contains(&Some(v.joints[0] as usize))) {
+            let k = smooth((v.p.y - 1.47) / 0.30);
+            (v.joints, v.weights) = ([v.joints[0], head, 0, 0], [k, 1.0 - k, 0.0, 0.0]);
         }
         Some(Model { joints, rest, base, clips, mesh })
     }
@@ -316,6 +344,36 @@ impl Model {
         }
         out
     }
+}
+
+/// The middle of the head, and how far it reaches.
+const HEAD: (V3, V3) = (v3(0.0, 1.19, 0.70), v3(0.578, 0.49, 0.49));
+/// How far from the middle of the head, where its surface is 1, and which way that surface looks there.
+fn on_head(p: V3) -> (f32, V3) {
+    let o = p - HEAD.0;
+    let q = v3(o.x / HEAD.1.x, o.y / HEAD.1.y, o.z / HEAD.1.z);
+    (q.len(), v3(q.x / HEAD.1.x, q.y / HEAD.1.y, q.z / HEAD.1.z).unit())
+}
+/// The ears of the model end flat above the head, and their outer corner in the air. Draw the foot of them down into it,
+/// and let it grow wider there, so that ear and head are one round line and one light. The place, and where it looks.
+fn rooted(p: V3, n: V3) -> (V3, V3) {
+    const FOOT: (f32, f32) = (1.49, 0.24);
+    let k = 1.0 - smooth((p.y - FOOT.0) / FOOT.1);
+    let out = p - HEAD.0;
+    let (x, z) = (out.x / HEAD.1.x, out.z / HEAD.1.z);
+    let side = (0.955 / x.hypot(z)).min(1.0);
+    let high = (1.0 - (x * x + z * z) * side * side).sqrt() * HEAD.1.y * 0.70;
+    let p = p.lerp(HEAD.0 + v3(out.x * side, high.min(out.y), out.z * side), k);
+    let near = 1.0 - smooth((on_head(p).0 - 1.0) / 0.30);
+    // Wider to the front and to the back. The outer side is one bow, from the head to a tip that leans outwards.
+    let wide = near * near;
+    let up = ((p.y - 1.31) / 0.44).clamp(0.0, 1.0);
+    let bow = 0.075 * ((p.y - 1.55) / 0.30).max(0.0).powi(2) - 0.032 * (up * std::f32::consts::PI).sin().powi(2) * smooth((p.x.abs() - 0.30) / 0.2);
+    let p = p + v3(bow * p.x.signum(), 0.0, ((p.z - 0.65) / 0.1).clamp(-1.0, 1.0) * 0.05 * wide);
+    // What is lowest ends below the fur of the head.
+    let (far, looks) = on_head(p);
+    let p = p.lerp(HEAD.0 + (p - HEAD.0) * (0.965 / far).min(1.0), smooth((k - 0.93) / 0.07));
+    (p, n.lerp(looks, wide).unit())
 }
 
 /// Add a part to the mesh, with points that are closer than `cell` made one.
@@ -348,9 +406,24 @@ fn thin(to: &mut Mesh, verts: &[Vert], tris: &[u32], cell: f32) {
 mod tests {
     use super::*;
     #[test]
+    fn ears_grow_out_of_the_head() {
+        let mut m = Model::read(crate::GLB).unwrap();
+        let ears = ["Ear.L", "Ear.R"].map(|n| m.joint(n) as u8);
+        let few = m.mesh.verts.len();
+        for _ in 0..2 {
+            let ear: Vec<V3> = m.mesh.verts.iter().filter(|v| ears.contains(&v.joints[0])).map(|v| v.p).collect();
+            let far = |p: &V3| v3((p.x - HEAD.0.x) / HEAD.1.x, (p.y - HEAD.0.y) / HEAD.1.y, (p.z - HEAD.0.z) / HEAD.1.z).len();
+            let low = ear.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            assert!(ear.iter().filter(|p| p.y < low + 0.03).all(|p| far(p) < 1.0), "a corner hangs in the air");
+            assert!(ear.iter().any(|p| p.y > 1.8));
+            m.mesh = Model::fine(crate::GLB).unwrap();
+        }
+        assert!(m.mesh.verts.len() > few * 3 / 2);
+    }
+    #[test]
     fn a_small_picture_needs_fewer_points() {
         let m = Model::read(crate::GLB).unwrap();
-        for body in [&m.mesh, &crate::mochi::mesh(&m)] {
+        for body in [&m.mesh, &crate::mochi::mesh(&m, &m.mesh)] {
             let (small, large) = (body.fit(27.0), body.fit(400.0));
             assert!(small.tris.len() * 3 < body.tris.len() * 2 && small.verts.len() < large.verts.len());
             for x in [&small, &large] {

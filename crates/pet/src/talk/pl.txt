@@ -1,0 +1,16 @@
+morning = Dzień dobry, {}! Po śniadaniu? | {} już nie śpi! Bawimy się! / Dzień dobry. | Dobry, {}. Ciszej, proszę.
+day = Cześć, {}! Tęskniłem! | Cześć, {}! Piłka? / Cześć, {}. | O, to ty.
+evening = Dobry wieczór, {}! Jeszcze praca? | Wieczór, {}! Zostań ze mną! / Dobry wieczór, {}. | Nie siedź do późna.
+night = {}, czemu jeszcze nie śpisz? / Idź spać. | Już późno, {}.
+back = {} wraca! Gdzie to się było? | Hura, {}! / O, już jesteś. | Wcale nie czekałam. | Cześć, {}.
+late = {}, jest naprawdę późno. | Odpocznij, {}! / Spać, {}. | Jutro też jest dzień.
+battery = {}, bateria prawie pusta! | Podłącz ładowarkę, {}! / Bateria. Ładowarka. Już.
+hungry = {}, jestem głodny... | Jeść, {}! Kliknij mnie prawym! / Moja miska jest pusta. | Ekhm. Jedzenie?
+full = Ale się najadłem! Dzięki, {}! | Mniam! Jeszcze! / Niezłe. | Dzięki, {}.
+sulks = Ej, to moje! / Hmf! Łakomy Oyen. | Dobra, zjedz wszystko.
+break = {}, jest []! Czas na przerwę! | Jest []! Zrób przerwę! / Jest []. Przerwa. | {}. Przerwa. Już.
+rest = Chodź, {}, zostaw ekran! | Zjedz, napij się i pogłaszcz mnie! / Praca nie ucieknie. | Popilnuję komputera.
+home = {}, jest []! Pora do domu! | Jest []! Dość pracy! / Jest []. Idź do domu. | Na dziś wystarczy, {}.
+leave = Zapisz pracę, {}! Do jutra! | Bezpiecznej drogi, {}! / Nadgodziny? Nie trzeba. | Jutro też jest dzień.
+limit = {}, [] prawie się skończył! | Zostało niewiele z []! / [] się kończy. Oszczędzaj. | [] prawie pusty. Zrób przerwę.
+fresh = {}, [] wrócił! | Hura, [] znowu pełny! / [] wrócił. | [] gotowy, {}.

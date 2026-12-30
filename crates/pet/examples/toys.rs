@@ -12,7 +12,7 @@ const H: usize = 115;
 
 fn main() {
     let m = Model::read(smooth_pet::GLB).expect("the model");
-    let coat = smooth_pet::mochi::mesh(&m);
+    let coat = smooth_pet::mochi::mesh(&m, &m.mesh);
     let mut out = vec![[70u8, 84, 96]; W * 4 * H * 6];
     let y = 95.0;
     let mut w = World { ledges: vec![Ledge { id: 1, l: 10.0, r: 270.0, y }, Ledge { id: 2, l: 282.0, r: 410.0, y }], w: W as f32, hour: 13.0, ..World::default() };

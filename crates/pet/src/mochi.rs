@@ -28,9 +28,9 @@ fn coat(p: V3) -> V3 {
     PATCHES.iter().fold(WHITE, |c, (at, r, color)| c.lerp(*color, smooth(((r + wave) - (p - *at).len()) / 0.05 + 0.5)))
 }
 
-pub fn mesh(m: &Model) -> Mesh {
-    let verts = m
-        .mesh
+/// `body`: that of the model, or a finer one.
+pub fn mesh(m: &Model, body: &Mesh) -> Mesh {
+    let verts = body
         .verts
         .iter()
         .map(|v| {
@@ -48,7 +48,7 @@ pub fn mesh(m: &Model) -> Mesh {
             Vert { color, ..*v }
         })
         .collect();
-    let mut out = Mesh { verts, tris: m.mesh.tris.clone() };
+    let mut out = Mesh { verts, tris: body.tris.clone() };
     let head = m.joint("Head") as u8;
     // On top of the head beside an ear, where it can be seen from both sides.
     let at = v3(0.13, 1.73, 0.74);

@@ -292,6 +292,15 @@ impl Toys {
         self.called = [true; 2];
         self.pause = [0.2, 0.5];
     }
+    /// Put everything away: there is something more important.
+    pub fn clear(&mut self, cats: &mut [&mut Brain]) {
+        (self.ball, self.bowl, self.laser) = (None, None, None);
+        for (t, c) in self.task.iter_mut().zip(cats).filter(|(t, _)| **t != Task::None) {
+            c.script([]);
+            c.in_scene = false;
+            *t = Task::None;
+        }
+    }
     /// What there is to look at.
     pub fn seen(&self) -> Option<(f32, f32)> {
         self.laser.filter(|l| l.seen).map(|l| (l.x, l.y)).or(self.ball.map(|b| (b.x, b.y)))
@@ -703,6 +712,12 @@ mod tests {
             for _ in 0..90 {
                 pass(&m, &mut t, &mut a, &mut b, &w);
             }
+            // In the middle of a game.
+            t.throw(500.0, 1000.0, 72.0);
+            for _ in 0..60 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            t.clear(&mut [&mut a, &mut b]);
             a.beckon(&w, 850.0);
             b.beckon(&w, 950.0);
             for _ in 0..30 * 10 {
@@ -710,8 +725,12 @@ mod tests {
                 assert!(a.waving() && b.waving(), "something else came between");
             }
             assert!((a.x - 850.0).abs() < 5.0 && (b.x - 950.0).abs() < 5.0);
-            for _ in 0..30 * 25 {
+            // They begin and end together.
+            a.call_out();
+            b.call_out();
+            for i in 0..30 * 30 {
                 pass(&m, &mut t, &mut a, &mut b, &w);
+                assert!(a.waving() == b.waving() && (a.waving() || i > 30 * 20));
             }
             assert!(!a.waving() && !b.waving());
         }

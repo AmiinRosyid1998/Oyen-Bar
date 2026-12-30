@@ -1,0 +1,16 @@
+morning = Jó reggelt, {}! Reggeliztél már? | {} felébredt! Játsszunk! / Jó reggelt. | Reggelt, {}. Halkabban.
+day = Szia, {}! Hiányoztál! | Szia, {}! Labda? / Szia, {}. | Ó, te vagy az.
+evening = Jó estét, {}! Még dolgozol? | Jó estét, {}! Maradj velem! / Jó estét, {}. | Ne maradj fenn sokáig.
+night = {}, miért vagy még ébren? / Menj aludni. | Késő van, {}.
+back = {} visszajött! Hol voltál? | Hurrá, {}! / Ó, visszajöttél. | Nem vártam. | Szia, {}.
+late = {}, tényleg késő van. | Pihenj egyet, {}! / Aludj, {}. | Holnap is van nap.
+battery = {}, mindjárt lemerül az akku! | Dugd be a töltőt, {}! / Akku. Töltő. Most.
+hungry = {}, éhes vagyok... | Enni, {}! Jobb gombbal kattints rám! / Üres a tálam. | Khm. Étel?
+full = Tele vagyok! Köszi, {}! | Nyami! Még! / Nem rossz. | Köszönöm, {}.
+sulks = Hé, az az enyém! / Hmpf! Telhetetlen Oyen. | Jó, edd meg mind.
+break = {}, [] van! Ideje szünetet tartani! | [] van! Tarts szünetet! / [] van. Pihenj. | {}. Szünet. Most.
+rest = Gyere, {}, hagyd a képernyőt! | Egyél, igyál, aztán simogass! / A munka nem szalad el. | Vigyázok a gépre.
+home = {}, [] van! Ideje hazamenni! | [] van! Elég a munkából! / [] van. Menj haza. | Mára elég, {}.
+leave = Mentsd el, {}! Holnap folytatjuk! | Jó utat haza, {}! / Túlóra? Felesleges. | Holnap is van nap.
+limit = {}, a [] mindjárt elfogy! | Alig maradt a [] keretből! / A [] fogytán. Csak óvatosan. | A [] majdnem elfogyott. Pihenj.
+fresh = {}, a [] visszatért! | Hurrá, a [] megint tele van! / A [] visszatért. | A [] készen áll, {}.

@@ -1,0 +1,16 @@
+morning = Buongiorno, {}! Hai fatto colazione? | {} è in piedi! Giochiamo! / Buongiorno. | Giorno, {}. Piano, per favore.
+day = Ciao, {}! Che bello vederti! | Ciao, {}! Palla? / Ciao, {}. | Ah, sei tu.
+evening = Buonasera, {}! Ancora al lavoro? | Buonasera, {}! Resta con me! / Buonasera, {}. | Non fare tardi.
+night = {}, perché non dormi ancora? / Vai a letto. | È tardi, {}.
+back = {} è qui! Dov’eri? | Evviva, {}! / Ah, sei qui. | Non stavo aspettando. | Ciao, {}.
+late = {}, è davvero tardi. | Fai una pausa, {}! / Dormi, {}. | Domani è un altro giorno.
+battery = {}, la batteria è quasi scarica! | Attacca il cavo, {}! / Batteria. Caricatore. Ora.
+hungry = {}, ho fame... | Pappa, {}! Clic destro su di me! / La mia ciotola è vuota. | Ehm. Pappa?
+full = Che pancia piena! Grazie, {}! | Gnam! Ancora! / Niente male. | Grazie, {}.
+sulks = Ehi, quello è mio! / Uffa! Oyen ingordo. | Va bene, mangia tutto.
+break = {}, sono le []! È ora di una pausa! | Sono le []! Fai una pausa! / Sono le []. Pausa. | {}. Pausa. Ora.
+rest = Dai, {}, lascia lo schermo! | Mangia, bevi, poi fammi le coccole! / Il lavoro non scappa. | Il computer lo guardo io.
+home = {}, sono le []! Si va a casa! | Sono le []! Basta lavorare! / Sono le []. Vai a casa. | Per oggi basta, {}.
+leave = Salva tutto, {}! A domani! | Buon rientro, {}! / Straordinari? Non serve. | Domani è un altro giorno.
+limit = {}, [] è quasi finito! | Resta poco di []! / [] sta finendo. Con calma. | [] è quasi finito. Fai una pausa.
+fresh = {}, [] è di nuovo qui! | Evviva, [] è di nuovo pieno! / [] è di nuovo qui. | [] è pronto, {}.

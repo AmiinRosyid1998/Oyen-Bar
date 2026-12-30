@@ -119,6 +119,8 @@ pub enum Field {
     Name,
     /// When the cats say that it is time for a break.
     Rest,
+    /// And that it is time to go home.
+    Leave,
     Font,
     Filter,
     /// The search in what was copied.
@@ -252,6 +254,7 @@ pub enum Act {
     PetFeed,
     PetBall,
     PetLaser,
+    PetWave,
     Update,
     ColorPicker,
     Quit,

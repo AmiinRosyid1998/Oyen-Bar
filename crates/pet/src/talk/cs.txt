@@ -1,0 +1,16 @@
+morning = Dobré ráno, {}! Už jsi po snídani? | {} je vzhůru! Pojď si hrát! / Dobré ráno. | Ráno, {}. Potichu, prosím.
+day = Ahoj, {}! Stýskalo se mi! | Ahoj, {}! Míček? / Ahoj, {}. | Aha, to jsi ty.
+evening = Dobrý večer, {}! Ještě práce? | Večer, {}! Zůstaň se mnou! / Dobrý večer, {}. | Nebuď vzhůru dlouho.
+night = {}, proč ještě nespíš? / Běž spát. | Je pozdě, {}.
+back = {} je zpátky! Kde to bylo? | Hurá, {}! / Aha, jsi zpátky. | Já nečekala. | Ahoj, {}.
+late = {}, je už opravdu pozdě. | Dej si pauzu, {}! / Spát, {}. | Zítra je taky den.
+battery = {}, baterie je skoro prázdná! | Zapoj nabíječku, {}! / Baterie. Nabíječka. Hned.
+hungry = {}, mám hlad... | Jídlo, {}! Klikni na mě pravým! / Moje miska je prázdná. | Ehm. Jídlo?
+full = Jsem plný! Díky, {}! | Mňam! Ještě! / Ujde to. | Díky, {}.
+sulks = Hej, to je moje! / Hmf! Nenasytný Oyen. | Fajn, sněz si to.
+break = {}, je []! Čas na přestávku! | Je []! Dej si pauzu! / Je []. Přestávka. | {}. Pauza. Hned.
+rest = Tak pojď, {}, nech obrazovku! | Najíst, napít a pohladit mě! / Práce ti neuteče. | Pohlídám počítač.
+home = {}, je []! Čas jít domů! | Je []! Dost práce! / Je []. Jdi domů. | Pro dnešek stačí, {}.
+leave = Ulož si práci, {}! Zítra zas! | Šťastnou cestu, {}! / Přesčas? Netřeba. | Zítra je taky den.
+limit = {}, [] je skoro vyčerpán! | [] už moc nezbývá! / [] dochází. Šetři. | [] skoro došel. Dej si pauzu.
+fresh = {}, [] je zpátky! | Hurá, [] je zase plný! / [] je zpátky. | [] je připraven, {}.

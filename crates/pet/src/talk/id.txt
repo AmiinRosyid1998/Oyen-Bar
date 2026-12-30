@@ -1,0 +1,17 @@
+morning = Pagi, {}! Udah sarapan? | Pagi, {}! Semangat hari ini! | {} udah bangun! Main yuk! / Pagi. | Pagi, {}. Jangan berisik ya. | Hmm, masih ngantuk.
+day = Siang, {}! Makan siang yuk! | Halo, {}! Aku kangen! / Siang, {}. | Oh, kamu.
+afternoon = Sore, {}! Masih semangat? | Sore, {}! Main bola yuk! / Sore, {}. | Sore. Jangan lupa minum.
+evening = Malam, {}! Masih kerja? | Malam, {}! Temenin aku dong! / Malam, {}. | Malam. Jangan kemaleman.
+night = {}, kok belum tidur? | Begadang lagi, {}? / Tidur sana. | Udah larut, {}.
+back = {} balik! Dari mana aja? | Asyik, {} dateng! | Lama banget, {}! Aku nungguin! / Oh, udah balik. | Aku nggak nungguin kok. | Hai, {}.
+late = {}, udah malem banget lho. | Istirahat dulu, {}! / Tidur, {}. | Lanjut besok aja.
+battery = {}, baterainya mau habis! | Colokin chargernya, {}! / Baterai. Charger. Sekarang. | Nanti mati lho.
+hungry = {}, aku laper nih... | Makan dong, {}! Klik kanan aku! / Mangkukku kosong. | Ehem. Makan?
+full = Kenyang! Makasih, {}! | Enak banget! Nambah dong! / Lumayan. | Makasih, {}.
+sulks = Hei, itu punyaku! / Hmph! Oyen rakus. | Ya udah, abisin aja.
+break = {}, udah jam []! Istirahat yuk! | Hei {}! Jam [], waktunya istirahat! | Jam []! Istirahat dulu yuk! / Udah jam []. Istirahat. | {}. Istirahat. Sekarang.
+rest = Ayo {}, tinggalin dulu layarnya! | Makan, minum, terus elus aku! / Kerjaannya nggak bakal kabur. | Aku jagain laptopnya.
+home = {}, udah jam []! Waktunya pulang! | Hore, jam []! Pulang yuk, {}! | Jam []! Kerjanya udahan dulu! / Udah jam []. Pulang. | Cukup untuk hari ini, {}.
+leave = Simpan kerjaannya, {}! Lanjut besok! | Hati-hati di jalan, {}! / Lembur? Nggak usah. | Besok masih ada hari.
+limit = {}, limit [] hampir habis! | Limit [] tinggal dikit nih! / Limit [] mau habis. Hemat ya. | [] hampir habis. Istirahat dulu.
+fresh = Limit [] udah balik, {}! | Asyik, limit [] penuh lagi! / Limit [] udah balik. | [] siap lagi, {}.

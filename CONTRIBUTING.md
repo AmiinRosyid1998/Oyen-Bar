@@ -35,7 +35,7 @@ cargo test --workspace
 ## Languages
 
 A better translation is a change to one line in one file, and very welcome. Another language is a copy of `lang/pl.txt` and its name in
-`languages!` in `i18n.rs`; the list in the settings, the detection of the language of Windows and `--render` pick it up, and a test checks that the file has
+`languages!` in `i18n.rs`, and what the cats say in `crates/pet/src/talk/` with its name in `talk.rs`; the list in the settings, the detection of the language of Windows and `--render` pick it up, and a test checks that the file has
 everything the others have. At the top of a file:
 
 - `@tags`: what Windows calls the language, such as `zh-TW|zh-HK`. Only needed when it is not the name of the file.

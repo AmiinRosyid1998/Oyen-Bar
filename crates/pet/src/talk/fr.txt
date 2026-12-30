@@ -1,0 +1,16 @@
+morning = Bonjour, {} ! Déjà déjeuné ? | {} est debout ! On joue ? / Bonjour. | Bonjour, {}. Moins de bruit.
+day = Salut, {} ! Tu m’as manqué ! | Salut, {} ! La balle ? / Bonjour, {}. | Ah, c’est toi.
+evening = Bonsoir, {} ! Encore au travail ? | Bonsoir, {} ! Reste avec moi ! / Bonsoir, {}. | Ne veille pas trop tard.
+night = {}, tu ne dors pas encore ? / Au lit. | Il est tard, {}.
+back = {} est de retour ! Tu étais où ? | Youpi, {} ! / Ah, te revoilà. | Je n’attendais pas. | Salut, {}.
+late = {}, il est vraiment tard. | Fais une pause, {} ! / Dors, {}. | Demain est un autre jour.
+battery = {}, la batterie est presque vide ! | Branche-le, {} ! / Batterie. Chargeur. Maintenant.
+hungry = {}, j’ai faim... | À manger, {} ! Clic droit sur moi ! / Mon bol est vide. | Hum. À manger ?
+full = J’ai bien mangé ! Merci, {} ! | Miam ! Encore ! / Pas mal. | Merci, {}.
+sulks = Hé, c’est à moi ! / Hmpf ! Oyen le glouton. | Très bien, prends tout.
+break = {}, il est [] ! C’est la pause ! | Il est [] ! Fais une pause ! / Il est []. Pause. | {}. Pause. Maintenant.
+rest = Allez, {}, quitte l’écran ! | Mange, bois, puis caresse-moi ! / Le travail ne va pas s’enfuir. | Je garde l’ordinateur.
+home = {}, il est [] ! On rentre ! | Il est [] ! Assez travaillé ! / Il est []. Rentre chez toi. | Ça suffit pour aujourd’hui, {}.
+leave = Enregistre tout, {} ! À demain ! | Bon retour, {} ! / Des heures sup ? Inutile. | Demain est un autre jour.
+limit = {}, [] est presque épuisé ! | Il ne reste presque rien de [] ! / [] touche à sa fin. Doucement. | [] est presque vide. Pause.
+fresh = {}, [] est de retour ! | Youpi, [] est à nouveau plein ! / [] est de retour. | [] est prêt, {}.

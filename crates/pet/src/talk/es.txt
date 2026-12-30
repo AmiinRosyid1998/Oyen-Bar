@@ -1,0 +1,16 @@
+morning = ¡Buenos días, {}! ¿Ya desayunaste? | ¡{} ya despertó! ¡A jugar! / Buenos días. | Buenas, {}. Sin ruido.
+day = ¡Hola, {}! ¡Te extrañé! | ¡Hola, {}! ¿Pelota? / Hola, {}. | Ah, eres tú.
+evening = ¡Buenas, {}! ¿Aún trabajas? | ¡Buenas, {}! ¡Quédate conmigo! / Buenas noches, {}. | No te acuestes tarde.
+night = {}, ¿por qué no duermes? / A la cama. | Es tarde, {}.
+back = ¡{} ha vuelto! ¿Dónde andabas? | ¡Bien, {}! / Ah, has vuelto. | No te esperaba. | Hola, {}.
+late = {}, ya es muy tarde. | ¡Descansa un poco, {}! / Duerme, {}. | Mañana será otro día.
+battery = ¡{}, casi no queda batería! | ¡Enchúfalo, {}! / Batería. Cargador. Ya.
+hungry = {}, tengo hambre... | ¡Comida, {}! ¡Clic derecho en mí! / Mi plato está vacío. | Ejem. ¿Comida?
+full = ¡Qué lleno! ¡Gracias, {}! | ¡Rico! ¡Más! / No está mal. | Gracias, {}.
+sulks = ¡Oye, eso es mío! / ¡Hum! Oyen glotón. | Bueno, cómetelo todo.
+break = {}, ¡son las []! ¡A descansar! | ¡Son las []! ¡Haz una pausa! / Son las []. Descansa. | {}. Pausa. Ya.
+rest = ¡Vamos, {}, deja la pantalla! | ¡Come, bebe y luego acaríciame! / El trabajo no se escapa. | Yo vigilo el ordenador.
+home = {}, ¡son las []! ¡A casa! | ¡Son las []! ¡Basta de trabajo! / Son las []. Vete a casa. | Suficiente por hoy, {}.
+leave = ¡Guarda todo, {}! ¡Hasta mañana! | ¡Buen camino a casa, {}! / ¿Horas extra? No hace falta. | Mañana será otro día.
+limit = {}, ¡[] casi se agota! | ¡Queda poco de []! / [] se acaba. Con calma. | [] casi se agota. Descansa.
+fresh = {}, ¡[] ha vuelto! | ¡Bien, [] está lleno otra vez! / [] ha vuelto. | [] está listo, {}.

@@ -836,6 +836,7 @@ impl App {
             Ev::Call(Call::Feed) => self.pet_feed(),
             Ev::Call(Call::Ball) => self.pet_throw(),
             Ev::Call(Call::Laser) => self.pet_laser(),
+            Ev::Call(Call::Wave) => self.pet_wave(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
@@ -1762,7 +1763,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Rest, &c.pet.rest_at), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Rest, &c.pet.rest_at), (Field::Leave, &c.pet.home_at), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();

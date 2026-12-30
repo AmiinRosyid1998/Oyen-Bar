@@ -9,8 +9,11 @@ use smooth_pet::rig::{Rig, Want};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let unit: f32 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(80.0);
-    let m = Model::read(smooth_pet::GLB).expect("the model");
-    let mesh = if a.get(3).is_some() { smooth_pet::mochi::mesh(&m) } else { smooth_pet::model::Mesh { verts: m.mesh.verts.clone(), tris: m.mesh.tris.clone() } }.fit(unit);
+    let mut m = Model::read(smooth_pet::GLB).expect("the model");
+    if unit > 150.0 {
+        m.mesh = Model::fine(smooth_pet::GLB).expect("the model");
+    }
+    let mesh = if a.get(3).is_some() { smooth_pet::mochi::mesh(&m, &m.mesh) } else { smooth_pet::model::Mesh { verts: m.mesh.verts.clone(), tris: m.mesh.tris.clone() } }.fit(unit);
     let (w, h) = ((unit * 3.4) as usize, (unit * 2.7) as usize);
     let (cols, rows) = (6, 5);
     let mut out = vec![[70u8, 84, 96]; w * h * cols * rows];

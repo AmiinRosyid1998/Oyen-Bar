@@ -1,0 +1,16 @@
+morning = Morgen, {}! Schon gefrühstückt? | {} ist wach! Lass uns spielen! / Morgen. | Morgen, {}. Leise, bitte.
+day = Hallo, {}! Du hast mir gefehlt! | Hallo, {}! Ball? / Hallo, {}. | Ach, du bist es.
+evening = Abend, {}! Noch am Arbeiten? | Abend, {}! Bleib bei mir! / Guten Abend, {}. | Bleib nicht zu lange auf.
+night = {}, warum bist du noch wach? / Geh ins Bett. | Es ist spät, {}.
+back = {} ist zurück! Wo warst du? | Juhu, {}! / Ach, wieder da. | Ich habe nicht gewartet. | Hallo, {}.
+late = {}, es ist wirklich spät. | Mach eine Pause, {}! / Schlaf, {}. | Morgen ist auch ein Tag.
+battery = {}, der Akku ist fast leer! | Steck das Kabel ein, {}! / Akku. Ladegerät. Jetzt.
+hungry = {}, ich habe Hunger... | Futter, {}! Rechtsklick auf mich! / Mein Napf ist leer. | Ähem. Futter?
+full = So satt! Danke, {}! | Lecker! Mehr! / Nicht schlecht. | Danke, {}.
+sulks = He, das ist meins! / Hmpf! Gieriger Oyen. | Na gut, nimm alles.
+break = {}, es ist []! Zeit für eine Pause! | Es ist []! Mach Pause! / Es ist []. Mach Pause. | {}. Pause. Jetzt.
+rest = Komm, {}, weg vom Bildschirm! | Essen, trinken, dann mich streicheln! / Die Arbeit läuft nicht weg. | Ich passe auf den Computer auf.
+home = {}, es ist []! Feierabend! | Es ist []! Genug gearbeitet! / Es ist []. Geh nach Hause. | Genug für heute, {}.
+leave = Speichern, {}! Bis morgen! | Komm gut nach Hause, {}! / Überstunden? Nicht nötig. | Morgen ist auch ein Tag.
+limit = {}, [] ist fast aufgebraucht! | Von [] ist kaum noch was da! / [] geht zu Ende. Sparsam sein. | [] ist fast weg. Mach Pause.
+fresh = {}, [] ist wieder da! | Juhu, [] ist wieder voll! / [] ist wieder da. | [] ist bereit, {}.

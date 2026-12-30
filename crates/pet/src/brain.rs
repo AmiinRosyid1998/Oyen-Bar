@@ -189,6 +189,8 @@ pub struct Brain {
     pub(crate) wanted: bool,
     /// It runs this much faster, after something quick.
     pub(crate) hurry: f32,
+    /// Called to wave there while it was in the air or in a hand, and for how long that still counts.
+    called: Option<(f32, f32)>,
     plan: VecDeque<Step>,
     /// Whether the first of the plan has begun, and how long ago.
     begun: Option<f32>,
@@ -240,6 +242,7 @@ impl Brain {
             in_scene: false,
             wanted: false,
             hurry: 1.0,
+            called: None,
             plan: VecDeque::new(),
             begun: None,
             flight: None,
@@ -379,9 +382,16 @@ impl Brain {
     pub fn greet(&mut self, w: &World, x: f32) {
         self.visit(w, x, [Step::Do("Meow", false), Step::Keep("TailWag", false, 2.5), Step::Do("HappyReaction", false)]);
     }
-    /// Come and wave, long enough to be noticed.
+    /// Come and wave. Whoever is there first goes on until the other one has come; see `call_out`.
     pub fn beckon(&mut self, w: &World, x: f32) {
-        self.visit(w, x, [Step::Wave(9.0), Step::Do("Meow", false), Step::Wave(9.0), Step::Do("HappyReaction", false)]);
+        self.called = if self.ready() { None } else { Some((x, 6.0)) };
+        self.visit(w, x, [Step::Wave(25.0)]);
+    }
+    /// Now that both are there: wave for as long as it takes to say it.
+    pub fn call_out(&mut self) {
+        if self.arrived() {
+            self.script([Step::Wave(10.0), Step::Do("Meow", true), Step::Wave(10.0), Step::Do("HappyReaction", false)]);
+        }
     }
     /// Come with bad news.
     pub fn worry(&mut self, w: &World, x: f32) {
@@ -391,8 +401,20 @@ impl Brain {
     pub fn cheer(&mut self, w: &World, x: f32) {
         self.visit(w, x, [Step::Do("HappyReaction", false), Step::Do("Play", false), Step::Do("HappyReaction", false), Step::Keep("TailWag", false, 2.5)]);
     }
+    /// It has come, and sits there.
+    pub fn arrived(&self) -> bool {
+        self.now == Now::Rest && self.begun.is_some() && matches!(self.plan.front(), Some(Step::Wave(_)))
+    }
+    /// The user has seen it.
+    pub fn enough(&mut self) {
+        self.called = None;
+        if self.waving() {
+            self.script([Step::Do("HappyReaction", false)]);
+            self.in_scene = false;
+        }
+    }
     pub fn waving(&self) -> bool {
-        self.plan.iter().any(|s| matches!(s, Step::Wave(_)))
+        self.called.is_some() || self.plan.iter().any(|s| matches!(s, Step::Wave(_)))
     }
     fn visit(&mut self, w: &World, x: f32, what: impl IntoIterator<Item = Step>) {
         if !self.ready() {
@@ -543,6 +565,12 @@ impl Brain {
         self.awake += dt * if self.asleep() { -6.0 } else { 1.0 };
         self.awake = self.awake.max(0.0);
         self.want = Want { closed: 0.0, ..Want::default() };
+        if let Some((x, left)) = self.called {
+            self.called = Some((x, left - dt)).filter(|c| c.1 > 0.0);
+            if self.ready() {
+                self.beckon(w, x);
+            }
+        }
         self.watch_pointer(w, dt);
         let there = self.now != Now::Away;
         self.alpha = (self.alpha + if there { dt / 0.25 } else { -dt / 0.2 }).clamp(0.0, 1.0);
