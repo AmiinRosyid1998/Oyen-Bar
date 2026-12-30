@@ -66,8 +66,8 @@ impl Ball {
         }
         let Some(l) = under(w, self.x) else { return };
         let off = if self.x < l.l { l.l - self.x } else { (l.r - self.x).min(0.0) };
-        // Between two islands it dips a little, and rolls on to the nearer one.
-        if off.abs() > 2.0 {
+        // Between two islands it dips a little, and rolls on to the nearer one. It flies over them.
+        if off.abs() > 2.0 && self.high < self.r {
             self.vx += off.signum() * 900.0 * dt;
         }
         self.vy += HEAVY * dt;
@@ -240,6 +240,19 @@ enum Task {
     Sulk,
 }
 
+/// They hit the ball to one another.
+#[derive(Clone, Copy, Debug)]
+struct Rally {
+    /// Who has the ball, or is about to get it.
+    turn: usize,
+    left: usize,
+    /// Where the other one waits for the first pass.
+    spot: (Ledge, f32),
+    passes: u32,
+    /// Seconds since the last one.
+    since: f32,
+}
+
 /// Something worth saying a word about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
@@ -259,6 +272,9 @@ pub struct Toys {
     called: [bool; 2],
     dice: u64,
     own: f32,
+    rally: Option<Rally>,
+    /// Seconds until they think of passing it.
+    alone: f32,
     /// Seconds since the last meal.
     pub hunger: f32,
     news: Vec<News>,
@@ -276,10 +292,28 @@ fn stands(w: &World, x: f32) -> Option<Ledge> {
 
 impl Toys {
     pub fn new(seed: u64) -> Toys {
-        Toys { ball: None, bowl: None, laser: None, task: [Task::None; 2], got: [0.0; 2], pause: [0.0; 2], called: [false; 2], dice: seed | 1, own: 240.0, hunger: 0.0, news: vec![] }
+        Toys {
+            ball: None,
+            bowl: None,
+            laser: None,
+            task: [Task::None; 2],
+            got: [0.0; 2],
+            pause: [0.0; 2],
+            called: [false; 2],
+            dice: seed | 1,
+            own: 240.0,
+            rally: None,
+            alone: 6.0,
+            hunger: 0.0,
+            news: vec![],
+        }
     }
     pub fn busy(&self) -> bool {
         self.ball.is_some() || self.bowl.is_some() || self.laser.is_some()
+    }
+    /// They pass the ball to one another.
+    pub fn rallying(&self) -> bool {
+        self.rally.is_some()
     }
     pub fn news(&mut self) -> Vec<News> {
         std::mem::take(&mut self.news)
@@ -314,6 +348,7 @@ impl Toys {
         self.ball = Some(Ball { x, y: y - size * 1.5, vx, vy: -260.0, r: size * 0.17, spin: 0.0, held: false, alpha: 0.0, high: size, fun: FUN.0 });
         self.called = [true; 2];
         self.pause = [0.35, 0.6];
+        (self.rally, self.alone) = (None, 5.0 + 6.0 * roll(&mut self.dice));
     }
     pub fn hold(&mut self, x: f32, y: f32) {
         if let Some(b) = &mut self.ball {
@@ -398,8 +433,12 @@ impl Toys {
         }
         self.hunt(cats, w);
         if self.bowl.is_none() && self.ball.is_some_and(|b| !b.held && b.fun > 0.0) {
-            self.play(cats, w);
+            self.alone -= dt;
+            if !self.passes(cats, w, dt) {
+                self.play(cats, w);
+            }
         } else {
+            self.rally = None;
             // There is nothing to run after any more.
             for (t, c) in self.task.iter_mut().zip(cats.iter_mut()).filter(|(t, _)| matches!(t, Task::Ball { .. })) {
                 c.script([]);
@@ -452,14 +491,22 @@ impl Toys {
                         c.in_scene = false;
                     } else if (c.x - x).abs() > s * 0.35 {
                         c.script([Step::Go(x, true, "Run"), Step::Wait]);
-                    } else if l.y - d.y < s * 1.9 {
+                    } else if l.y - d.y < s * 1.25 {
                         // Got it! Or not.
                         let clip = if roll(&mut self.dice) < 0.7 { "PawSwipe" } else { "Play" };
                         c.script([Step::Turn(to), Step::Do(clip, false), Step::Wait]);
                         c.say(Sound::Chirp, false);
                     } else {
-                        // Too high. It can only stare.
-                        c.script([Step::Turn(to), Step::Keep("TailWag", true, 0.9), Step::Wait]);
+                        // Too high for a paw. Jump for it, and look at it for a while in between.
+                        let high = (l.y - d.y) / s;
+                        if roll(&mut self.dice) < if high < 7.0 { 0.72 } else { 0.4 } {
+                            let up = (high - 0.9).clamp(0.6, 2.0) * (0.75 + 0.3 * roll(&mut self.dice));
+                            c.script([Step::Turn(to), Step::Hop(up * s), Step::Wait]);
+                            c.say(Sound::Chirp, false);
+                        } else {
+                            let secs = 0.4 + 0.7 * roll(&mut self.dice);
+                            c.script([Step::Turn(to), Step::Keep("TailWag", true, secs), Step::Wait]);
+                        }
                     }
                 }
                 Task::Laser if here => c.aim(x),
@@ -532,6 +579,118 @@ impl Toys {
         }
         b.food = 1.0 - self.got[..n].iter().sum::<f32>() / n.max(1) as f32;
         self.bowl = Some(b);
+    }
+
+    /// Now and then they hit it to one another instead of both running after it. `false`: they do not.
+    fn passes(&mut self, cats: &mut [&mut Brain], w: &World, dt: f32) -> bool {
+        let Some(mut b) = self.ball.filter(|_| cats.len() > 1) else { return false };
+        let both = self.task[..2].iter().all(|t| matches!(t, Task::Ball { .. }));
+        if self.rally.is_none() {
+            // It has to lie still, and both have to be on their feet.
+            if self.alone > 0.0 || !both || b.fun < 6.0 || b.vx.abs() > 60.0 || b.high > 1.0 || !cats[..2].iter().all(|c| c.can_come()) {
+                return false;
+            }
+            self.alone = 2.0;
+            let Some(l) = under(w, b.x) else { return false };
+            let turn = if (cats[1].x - b.x).abs() < (cats[0].x - b.x).abs() { 1 } else { 0 };
+            let other = 1 - turn;
+            let s = cats[0].habits.size.max(cats[1].habits.size);
+            let far = s * (2.3 + 1.2 * roll(&mut self.dice));
+            // Where the other one is already, or else where there is room.
+            let first = if cats[other].x < b.x { -1.0 } else { 1.0 };
+            let spot = [first, -first].into_iter().find_map(|d| {
+                let to = under(w, b.x + d * far)?;
+                let x = to.keep(b.x + d * far, s);
+                let own = l.keep(b.x - d * s * 0.62, s);
+                let ok = (x - b.x) * d > s * 1.5 && (to.y - l.y).abs() < 4.0 && (b.x - own) * d > s * 0.35;
+                let can = |c: &Brain, id| c.habits.may_jump || c.on() == Some(id);
+                (ok && can(cats[other], to.id) && can(cats[turn], l.id)).then_some((to, x))
+            });
+            let Some(spot) = spot else { return false };
+            let left = if spot.1 < b.x { other } else { turn };
+            self.rally = Some(Rally { turn, left, spot, passes: 4 + (roll(&mut self.dice) * 5.0) as u32, since: 0.0 });
+            let own = b.x - (spot.1 - b.x).signum() * s * 0.62;
+            for (i, to, x) in [(turn, l, own), (other, spot.0, spot.1)] {
+                self.task[i] = Task::Ball { hit: false };
+                cats[i].script([]);
+                cats[i].run_to(w, to, x);
+                cats[i].then([Step::Wait]);
+            }
+        }
+        let Some(mut r) = self.rally else { return false };
+        r.since += dt;
+        // One was taken away, or the ball went where nobody gets it.
+        if !both || r.since > 9.0 {
+            (self.rally, self.alone) = (None, 8.0 + 8.0 * roll(&mut self.dice));
+            return false;
+        }
+        let other = 1 - r.turn;
+        let s = cats[r.turn].habits.size;
+        // To where it is going to be hit.
+        let to = if r.turn == r.left { 1.0 } else { -1.0 };
+        let gap = (b.x - cats[r.turn].x) * to;
+        let there = (cats[other].x - r.spot.1).abs() < s * 0.35 && cats[other].waits();
+        // It has come: a paw stops it.
+        let has = gap > -s * 0.1 && gap < s * 0.95 && b.high < s * 0.9;
+        if has && b.vx * to < 0.0 {
+            b.vx *= (-16.0 * dt).exp();
+        }
+        let c = &mut *cats[r.turn];
+        if let Some(part) = c.swipe() {
+            if part > 0.4 && self.task[r.turn] == (Task::Ball { hit: false }) {
+                self.task[r.turn] = Task::Ball { hit: true };
+                if has {
+                    // High or low, and now and then too far.
+                    let up = s * (0.15 + 0.95 * roll(&mut self.dice));
+                    let time = 2.0 * (2.0 * up / HEAVY).sqrt();
+                    let wild = roll(&mut self.dice) < 0.09;
+                    let far = (r.spot.1 - to * s * 0.5 - b.x) * if wild { 2.2 } else { 1.0 };
+                    (b.vx, b.vy) = ((far / time).clamp(-FAST, FAST), -(2.0 * up * HEAVY).sqrt());
+                    c.say(Sound::Chirp, false);
+                    r.passes -= 1;
+                    if r.passes == 0 || wild {
+                        (self.rally, self.alone) = (None, 10.0 + 10.0 * roll(&mut self.dice));
+                        self.ball = Some(b);
+                        if !wild {
+                            for c in cats.iter_mut().take(2) {
+                                c.script([Step::Do("HappyReaction", false)]);
+                            }
+                        }
+                        return true;
+                    }
+                    let l = under(w, c.x).unwrap_or(r.spot.0);
+                    r = Rally { turn: other, spot: (l, c.x), since: 0.0, ..r };
+                }
+            }
+        } else if c.waits() {
+            let comes = b.vx * to < -40.0 && gap > 0.0;
+            if has && there && b.vx.abs() < 160.0 {
+                self.task[r.turn] = Task::Ball { hit: false };
+                c.script([Step::Do("PawSwipe", false), Step::Wait]);
+            } else if !has && !comes && b.vx.abs() < 60.0 {
+                if let Some(l) = under(w, b.x).filter(|l| c.habits.may_jump || c.on() == Some(l.id)) {
+                    c.script([]);
+                    c.run_to(w, l, b.x - to * s * 0.62);
+                    c.then([Step::Turn(to), Step::Wait]);
+                }
+            } else if c.facing() != to {
+                c.script([Step::Turn(to), Step::Wait]);
+            }
+        }
+        // The other one looks at it, and is ready.
+        let c = &mut *cats[1 - r.turn];
+        if c.waits() {
+            let to = if b.x < c.x { -1.0 } else { 1.0 };
+            if (c.x - r.spot.1).abs() > s * 0.3 {
+                r.spot.1 = c.x;
+            }
+            if c.facing() != to {
+                c.script([Step::Turn(to), Step::Wait]);
+            }
+        }
+        self.rally = Some(r);
+        self.ball = Some(b);
+        true
     }
 
     fn play(&mut self, cats: &mut [&mut Brain], w: &World) {
@@ -657,6 +816,63 @@ mod tests {
     }
 
     #[test]
+    fn now_and_then_they_pass_it_to_one_another() {
+        let (m, w) = (Model::read(crate::GLB).unwrap(), row());
+        let mut seen = vec![];
+        for seed in 1..9 {
+            let (mut a, mut b) = two(&m);
+            let mut t = Toys::new(seed);
+            for _ in 0..90 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            t.throw(200.0 + 100.0 * seed as f32, 1000.0, 72.0);
+            let (mut passes, mut was) = (0, None);
+            for _ in 0..30 * 75 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+                let turn = t.rally.map(|r| r.turn);
+                passes += (turn.is_some() && was.is_some() && turn != was) as u32;
+                was = turn;
+            }
+            assert!(t.ball.is_none() && t.rally.is_none() && !a.in_scene && !b.in_scene);
+            seen.push(passes);
+        }
+        assert!(seen.iter().filter(|n| **n >= 3).count() >= 6, "passes in a game: {seen:?}");
+    }
+
+    #[test]
+    fn they_jump_for_a_laser_that_is_too_high() {
+        let (m, mut w) = (Model::read(crate::GLB).unwrap(), row());
+        for (seed, up) in [(1, 150.0), (2, 260.0), (3, 420.0)] {
+            let (mut a, mut b) = two(&m);
+            let mut t = Toys::new(seed);
+            for _ in 0..90 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            t.shine(900.0, 1000.0 - up);
+            let (mut hops, mut was, mut top) = ([0; 2], [false; 2], 1000.0f32);
+            for i in 0..30 * 25 {
+                w.cursor = Some((900.0 + (i % 5) as f32, 1000.0 - up));
+                w.toy = t.seen();
+                pass(&m, &mut t, &mut a, &mut b, &w);
+                for (n, c) in [&a, &b].into_iter().enumerate() {
+                    hops[n] += (c.grabs() && !was[n]) as u32;
+                    was[n] = c.grabs();
+                    if c.grabs() {
+                        top = top.min(c.y);
+                        assert!((c.x - 900.0).abs() < 110.0 && c.y <= 1001.0);
+                    }
+                }
+            }
+            assert!(hops.iter().all(|n| *n >= 4) && top < 960.0, "{up}: {hops:?}, up to {top}");
+            (w.cursor, w.toy) = (None, None);
+            for _ in 0..90 {
+                pass(&m, &mut t, &mut a, &mut b, &w);
+            }
+            assert!(!a.in_scene && !b.in_scene && !a.grabs() && !b.grabs());
+        }
+    }
+
+    #[test]
     fn they_run_after_the_laser_and_forget_it_when_it_is_off() {
         let (m, mut w) = (Model::read(crate::GLB).unwrap(), row());
         for seed in 1..6 {
@@ -720,8 +936,12 @@ mod tests {
             t.clear(&mut [&mut a, &mut b]);
             a.beckon(&w, 850.0);
             b.beckon(&w, 950.0);
-            for _ in 0..30 * 10 {
+            for i in 0.. {
                 pass(&m, &mut t, &mut a, &mut b, &w);
+                if a.arrived() && b.arrived() {
+                    break;
+                }
+                assert!(i < 30 * 14, "they are not there yet");
                 assert!(a.waving() && b.waving(), "something else came between");
             }
             assert!((a.x - 850.0).abs() < 5.0 && (b.x - 950.0).abs() < 5.0);

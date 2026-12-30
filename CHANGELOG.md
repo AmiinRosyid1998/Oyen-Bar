@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Oyen Bar: what they will notice, in plain words.
 
+## 1.5.0
+
+### New
+
+- When Oyen and Mochi play with the ball, they now and then pass it to one another, low or in a high arc. Sometimes one goes too far.
+- Hold the laser high above them and they jump for it with both paws, instead of only looking up.
+
 ## 1.4.0
 
 ### New

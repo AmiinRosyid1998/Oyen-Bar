@@ -54,6 +54,7 @@ pub struct Rig {
     chew: f32,
     wave: f32,
     waved: f32,
+    grab: f32,
     phase: f32,
     held: [f32; 4],
     look: (f32, f32),
@@ -76,6 +77,8 @@ pub struct Want {
     pub eat: bool,
     /// A paw goes up and says hello.
     pub wave: bool,
+    /// Both front paws reach for something above.
+    pub grab: bool,
     /// Units of the model it moves forward now.
     pub step: f32,
     pub walking: bool,
@@ -119,6 +122,7 @@ impl Rig {
             chew: 0.0,
             wave: 0.0,
             waved: 0.0,
+            grab: 0.0,
             phase: 0.0,
             held: [0.0; 4],
             look: (0.0, 0.0),
@@ -226,6 +230,7 @@ impl Rig {
         to(&mut self.eat, w.eat, 0.45);
         self.chew = (self.chew + dt * 2.6).rem_euclid(1.0);
         to(&mut self.wave, w.wave, 0.4);
+        to(&mut self.grab, w.grab, 0.16);
         self.waved = (self.waved + dt * 1.5).rem_euclid(1.0);
         to(&mut self.gait, w.walking, 0.18);
         to(&mut self.run, w.running, 0.25);
@@ -383,6 +388,17 @@ impl Rig {
             }
         }
 
+        let grab = smooth(self.grab);
+        if grab > 0.0 {
+            // One paw higher than the other.
+            for n in (0..4).filter(|n| self.legs[*n].front) {
+                let hip = m.joints[self.legs[n].upper].at;
+                let more = if n == WAVES { 0.10 } else { -0.04 };
+                let up = Quat::around(X, -w.climb).turn(v3(0.0, 0.30 + more, 0.62));
+                let at = m.world(&p)[self.legs[n].upper].0.t;
+                self.reach(m, &mut p, n, at + v3(hip.x.signum() * 0.10, up.y, up.z), grab);
+            }
+        }
         if wave > 0.0 {
             // Up beside the face, and from side to side.
             let hip = m.joints[self.legs[WAVES].upper].at;

@@ -107,6 +107,8 @@ pub(crate) enum Step {
     Go(f32, bool, &'static str),
     /// To another island, and where on it.
     Leap(u32, f32),
+    /// Straight up from where it is, this high, with both paws after something.
+    Hop(f32),
     Face(f32),
     Sleep(f32),
     /// Look to this side.
@@ -128,6 +130,8 @@ struct Flight {
     total: f32,
     to: Option<u32>,
     x: f32,
+    /// It is after something up there.
+    grabs: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,9 +533,21 @@ impl Brain {
         let up = (self.y - to.y).max(0.0) + (s * 0.35 + far * 0.16).min(s * 1.7);
         let down = up - (self.y - to.y);
         let total = (2.0 * up / g).sqrt() + (2.0 * down / g).sqrt();
-        self.flight = Some(Flight { vx: (x - self.x) / total, vy: -(2.0 * up * g).sqrt(), t: 0.0, total, to: Some(to.id), x });
+        self.flight = Some(Flight { vx: (x - self.x) / total, vy: -(2.0 * up * g).sqrt(), t: 0.0, total, to: Some(to.id), x, grabs: false });
         self.now = Now::Air;
         self.on = None;
+    }
+    fn hop(&mut self, from: Ledge, up: f32) {
+        let g = self.gravity();
+        let vy = (2.0 * up * g).sqrt();
+        self.flight = Some(Flight { vx: 0.0, vy: -vy, t: 0.0, total: 2.0 * vy / g, to: Some(from.id), x: self.x, grabs: true });
+        self.now = Now::Air;
+        self.on = None;
+    }
+    /// It jumps after something above it.
+    #[cfg(test)]
+    pub(crate) fn grabs(&self) -> bool {
+        self.flight.is_some_and(|f| f.grabs)
     }
     /// The ground is gone. Land on what is near, or jump up to it.
     fn fall(&mut self, w: &World, _clip: &str) {
@@ -548,7 +564,7 @@ impl Brain {
             return;
         }
         let total = (2.0 * (to.y - self.y) / self.gravity()).sqrt().max(0.05);
-        self.flight = Some(Flight { vx: (x - self.x) / total, vy: 0.0, t: 0.0, total, to: Some(to.id), x });
+        self.flight = Some(Flight { vx: (x - self.x) / total, vy: 0.0, t: 0.0, total, to: Some(to.id), x, grabs: false });
         self.now = Now::Air;
         self.on = None;
     }
@@ -659,6 +675,13 @@ impl Brain {
         }
         self.face(self.dir * ALONG, 12.0, dt);
         self.want.climb = (-f.vy / (f.vx.abs() + 160.0)).atan().to_degrees().clamp(-30.0, 30.0) * 0.75;
+        if f.grabs {
+            // Upright, with its eyes on it, until it comes down again.
+            let up = 1.0 - smooth((f.t / f.total.max(0.01) - 0.5) / 0.35);
+            self.want.climb = 38.0 * up * smooth(f.t / 0.14) - 6.0 * (1.0 - up);
+            self.want.grab = up > 0.5;
+            self.want.look = (0.0, -12.0 * up);
+        }
         let part = (f.t / f.total.max(0.01)).clamp(0.0, 1.0);
         if f.vy < 0.0 && f.t < 0.16 {
             self.rig.play(m, "JumpTakeoff", false, 1.3, 0.06);
@@ -839,6 +862,21 @@ impl Brain {
                     return;
                 }
             }
+            Step::Hop(up) => {
+                let Some(from) = self.on.and_then(|id| w.ledges.iter().find(|l| l.id == id)).copied() else { return };
+                if first {
+                    self.rig.play(m, "JumpAnticipation", false, 1.25, 0.1);
+                    self.now = Now::Crouch;
+                }
+                self.want.look = (0.0, -26.0);
+                self.face(self.dir * ALONG, 12.0, dt);
+                if self.rig.over() {
+                    self.plan.pop_front();
+                    self.begun = None;
+                    self.hop(from, up);
+                    return;
+                }
+            }
             Step::Sleep(secs) => {
                 self.want.curl = true;
                 self.want.closed = if t > 0.7 { 1.0 } else { 0.4 };
@@ -871,7 +909,7 @@ impl Brain {
                 }
             }
         }
-        if self.now == Now::Crouch && !matches!(step, Step::Leap(..)) {
+        if self.now == Now::Crouch && !matches!(step, Step::Leap(..) | Step::Hop(_)) {
             self.now = Now::Rest;
         }
         if done {
